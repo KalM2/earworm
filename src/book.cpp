@@ -10,6 +10,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <algorithm>
 
@@ -64,7 +65,7 @@ void Book::probeFile(const QString &path) {
         "-v", "quiet",
         "-print_format", "json",
         "-show_format",
-        "-show_entries", "format=duration",
+        "-show_entries", "format=duration:format_tags=title,album,artist",
         path
     });
     probe.waitForFinished(5000);
@@ -139,21 +140,36 @@ void Book::setProgress(int chapterIndex, qint64 positionMs) {
         return;
     m_currentChapter = chapterIndex;
     m_currentPositionMs = positionMs;
-    if (m_status == "new")
+    if (m_status == "new") {
         m_status = "started";
+        emit statusChanged();
+    }
     emit progressChanged();
 }
 
 void Book::markFinished() {
+    const bool changed = m_status != "finished";
     m_status = "finished";
+    if (changed)
+        emit statusChanged();
     emit progressChanged();
 }
 
 void Book::markNew() {
+    const bool changed = m_status != "new" || m_currentChapter != 0 || m_currentPositionMs != 0;
     m_status = "new";
     m_currentChapter = 0;
     m_currentPositionMs = 0;
+    if (changed)
+        emit statusChanged();
     emit progressChanged();
+}
+
+void Book::setLastPlayed(qint64 timestampMs) {
+    if (m_lastPlayedMs == timestampMs)
+        return;
+    m_lastPlayedMs = timestampMs;
+    emit lastPlayedChanged();
 }
 
 void Book::addBookmark(const QString &label) {
@@ -197,6 +213,55 @@ qint64 Book::chapterDurationMs(int index) const {
     return 0;
 }
 
+qint64 Book::chapterStartMs(int index) const {
+    if (index < 0 || index > m_chapters.size())
+        return 0;
+
+    qint64 start = 0;
+    for (int i = 0; i < index; ++i)
+        start += m_chapters[i].durationMs;
+    return start;
+}
+
+bool Book::usesPartNumbering() const {
+    constexpr qint64 hourMs = 60 * 60 * 1000;
+    if (m_chapters.size() < 2)
+        return false;
+
+    const QString bookTitle = m_title.simplified().toCaseFolded();
+    if (bookTitle.isEmpty())
+        return false;
+
+    const QRegularExpression chunkTitlePattern(
+        "^" + QRegularExpression::escape(bookTitle)
+            + "(?:[\\s_-]+(?:part|chapter)?[\\s_-]*\\d+)?$");
+
+    for (int i = 0; i < m_chapters.size(); ++i) {
+        const QString chapterTitle = m_chapters.at(i).title.simplified().toCaseFolded();
+        if (!chunkTitlePattern.match(chapterTitle).hasMatch()
+            || chapterStartMs(i) != static_cast<qint64>(i) * hourMs) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool Book::hasNamedChapters() const {
+    if (m_chapters.size() < 2 || usesPartNumbering())
+        return false;
+
+    const QString bookTitle = m_title.simplified().toCaseFolded();
+    const QRegularExpression generatedTitlePattern(
+        "^(?:(?:chapter|part|track)[\\s_-]*)?\\d+$");
+    return std::any_of(m_chapters.cbegin(), m_chapters.cend(),
+                       [&bookTitle, &generatedTitlePattern](const Chapter &chapter) {
+        const QString title = chapter.title.simplified().toCaseFolded();
+        return !title.isEmpty() && title != bookTitle
+            && !generatedTitlePattern.match(title).hasMatch();
+    });
+}
+
 QJsonObject Book::toJson() const {
     QJsonObject obj;
     obj["folder"] = m_folder;
@@ -206,6 +271,7 @@ QJsonObject Book::toJson() const {
     obj["status"] = m_status;
     obj["currentChapter"] = m_currentChapter;
     obj["currentPositionMs"] = m_currentPositionMs;
+    obj["lastPlayedMs"] = m_lastPlayedMs;
 
     QJsonArray bookmarkArray;
     for (const auto &bm : m_bookmarks) {
@@ -228,6 +294,7 @@ void Book::fromJson(const QJsonObject &obj) {
     m_status = obj.value("status").toString("new");
     m_currentChapter = obj.value("currentChapter").toInt(0);
     m_currentPositionMs = static_cast<qint64>(obj.value("currentPositionMs").toDouble(0));
+    m_lastPlayedMs = static_cast<qint64>(obj.value("lastPlayedMs").toDouble(0));
 
     m_bookmarks.clear();
     auto bookmarkArray = obj.value("bookmarks").toArray();
@@ -243,6 +310,8 @@ void Book::fromJson(const QJsonObject &obj) {
 
     emit metaChanged();
     emit progressChanged();
+    emit statusChanged();
+    emit lastPlayedChanged();
     emit bookmarksChanged();
 }
 

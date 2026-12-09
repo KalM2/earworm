@@ -1,9 +1,13 @@
 <RCC>
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
+        <file alias="AudiobookControls.qml">AudiobookControls.qml</file>
         <file alias="NeoButton.qml">NeoButton.qml</file>
         <file alias="PlayerControlIcon.qml">PlayerControlIcon.qml</file>
+        <file alias="ThemedComboBox.qml">ThemedComboBox.qml</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
+        <file alias="fonts/Inter-Variable.ttf">fonts/Inter-Variable.ttf</file>
+        <file alias="fonts/Syne-Variable.ttf">fonts/Syne-Variable.ttf</file>
     </qresource>
 </RCC>

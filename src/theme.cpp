@@ -25,30 +25,11 @@ struct PaletteDefinition {
 
 const QList<PaletteDefinition> &paletteDefinitions() {
     static const QList<PaletteDefinition> definitions{
-        {"marketplace-dark", "Marketplace Dark", "#000000", "#ff5a36", false},
-        {"marketplace-light", "Marketplace Light", "#f8f8f6", "#c6371c", true},
-        {"tokyo-night", "Tokyo Night", "#1a1b26", "#9ece6a", false},
-        {"white", "White", "#ffffff", "#6e6e6e", true},
+        {"brutalism", "Brutalism", "#F4F0E6", "#FFD400", true},
+        {"brutalism-dark", "Brutalism Dark", "#111111", "#FFD400", false},
         {"catppuccin", "Catppuccin", "#1e1e2e", "#89b4fa", false},
-        {"gruvbox", "Gruvbox", "#282828", "#7daea3", false},
-        {"matte-black", "Matte Black", "#121212", "#e68e0d", false},
-        {"rose-pine", "Rosé Pine", "#faf4ed", "#467881", true},
-        {"catppuccin-latte", "Catppuccin Latte", "#eff1f5", "#1d61e9", true},
-        {"ethereal", "Ethereal", "#060b1e", "#7d82d9", false},
-        {"everforest", "Everforest", "#2d353b", "#7fbbb3", false},
-        {"flexoki-light", "Flexoki Light", "#fffcf0", "#205ea6", true},
-        {"hackerman", "Hackerman", "#0b0c16", "#82fb9c", false},
-        {"kanagawa", "Kanagawa", "#1f1f28", "#dcd7ba", false},
-        {"last-horizon", "Last Horizon", "#0c0b0c", "#b59790", false},
-        {"lumon", "Lumon", "#16242d", "#8bc9eb", false},
-        {"lupine", "Lupine", "#fafafa", "#3264eb", true},
-        {"miasma", "Miasma", "#222222", "#8a9262", false},
         {"nord", "Nord", "#2e3440", "#8aa8c5", false},
-        {"osaka-jade", "Osaka Jade", "#111c18", "#5c9b7f", false},
-        {"retro-82", "Retro 82", "#05182e", "#faa968", false},
-        {"ristretto", "Ristretto", "#2c2525", "#f38d70", false},
-        {"solitude", "Solitude", "#101315", "#798186", false},
-        {"vantablack", "Vantablack", "#000000", "#8d8d8d", false}
+        {"gruvbox", "Gruvbox", "#282828", "#7daea3", false}
     };
     return definitions;
 }
@@ -79,8 +60,16 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl)
       m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
     QSettings settings(paletteSettingsFile(), QSettings::IniFormat);
     const QString selectedPalette = settings.value("appearance/palette", m_paletteId).toString();
-    if (hasPalette(selectedPalette))
+    if (hasPalette(selectedPalette)) {
         m_paletteId = selectedPalette;
+        m_savedPaletteId = selectedPalette;
+    }
+    const QString coverArtMode = settings.value("appearance/coverArtMode", m_coverArtMode).toString();
+    if (coverArtMode == "fill" || coverArtMode == "fit")
+        m_coverArtMode = coverArtMode;
+    const QString chapterTimeMode = settings.value("appearance/chapterTimeMode", m_chapterTimeMode).toString();
+    if (chapterTimeMode == "length" || chapterTimeMode == "position")
+        m_chapterTimeMode = chapterTimeMode;
 
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
@@ -136,6 +125,10 @@ QString Theme::accent() const {
     return palette ? QLatin1String(palette->accent) : m_accent;
 }
 
+bool Theme::brutalist() const {
+    return m_paletteId == "brutalism" || m_paletteId == "brutalism-dark";
+}
+
 QString Theme::readAccent(const QString &path) {
     QFile file(path);
     if (file.open(QIODevice::ReadOnly)) {
@@ -165,6 +158,10 @@ QString Theme::background() const {
 QString Theme::surface() const {
     if (m_paletteId == "neo-brutalism")
         return "#fffaf0";
+    if (m_paletteId == "brutalism")
+        return "#FBF8F0";
+    if (m_paletteId == "brutalism-dark")
+        return "#1D1D1D";
     const auto *palette = findPalette(m_paletteId);
     if (!palette)
         return "#fffaf0";
@@ -175,13 +172,61 @@ QString Theme::surface() const {
 QString Theme::foreground() const {
     if (m_paletteId == "neo-brutalism")
         return "#191919";
+    if (m_paletteId == "brutalism")
+        return "#111111";
+    if (m_paletteId == "brutalism-dark")
+        return "#F4F0E6";
     return light() ? "#19191b" : "#e5e7eb";
 }
 
 QString Theme::muted() const {
     if (m_paletteId == "neo-brutalism")
         return "#665f52";
+    if (m_paletteId == "brutalism")
+        return "#514F49";
+    if (m_paletteId == "brutalism-dark")
+        return "#C8C5BC";
     return light() ? "#65656a" : "#a9abb0";
+}
+
+QString Theme::overlayColor() const {
+    return m_paletteId == "brutalism" ? "#00000066" : "#00000080";
+}
+
+QString Theme::interactionBackground() const {
+    if (m_paletteId == "brutalism")
+        return "#111111";
+    if (m_paletteId == "brutalism-dark")
+        return "#F4F0E6";
+    return accent();
+}
+
+QString Theme::interactionForeground() const {
+    if (m_paletteId == "brutalism")
+        return "#F4F0E6";
+    if (m_paletteId == "brutalism-dark")
+        return "#111111";
+    return accentForeground();
+}
+
+QString Theme::uiFontFamily() const {
+    return brutalist() ? "JetBrainsMono Nerd Font" : "Inter";
+}
+
+QString Theme::displayFontFamily() const {
+    return "Syne";
+}
+
+QString Theme::monoFontFamily() const {
+    return "JetBrainsMono Nerd Font";
+}
+
+bool Theme::uppercaseLabels() const {
+    return brutalist();
+}
+
+qreal Theme::labelLetterSpacing() const {
+    return brutalist() ? 0.6 : 0.0;
 }
 
 bool Theme::light() const {
@@ -191,28 +236,77 @@ bool Theme::light() const {
     return palette && palette->light;
 }
 
+int Theme::radius() const {
+    return brutalist() ? 0 : m_radius;
+}
+
+int Theme::borderWidth() const {
+    return brutalist() ? 2 : 3;
+}
+
+int Theme::strongBorderWidth() const {
+    return brutalist() ? 2 : 4;
+}
+
+int Theme::thinBorderWidth() const {
+    return brutalist() ? 2 : 1;
+}
+
+int Theme::shadowOffset() const {
+    return brutalist() ? 0 : 8;
+}
+
+int Theme::hoverShadowOffset() const {
+    return brutalist() ? 0 : 12;
+}
+
+int Theme::primaryShadowOffset() const {
+    return brutalist() ? 0 : 4;
+}
+
+int Theme::primaryHoverShadowOffset() const {
+    return brutalist() ? 0 : 8;
+}
+
 QVariantList Theme::palettes() const {
     QVariantList result;
-    result.append(QVariantMap{
-        {"id", "neo-brutalism"},
-        {"name", "Neo Brutalism"},
-        {"background", "#f5efde"},
-        {"surface", "#fffaf0"},
-        {"foreground", "#191919"},
-        {"accent", m_accent},
-        {"light", true}
-    });
-    for (const auto &palette : paletteDefinitions()) {
+    const auto appendDefinition = [&result](const PaletteDefinition &palette) {
         const QColor backgroundColor(QLatin1String(palette.background));
+        const QString surfaceColor = palette.id == QLatin1String("brutalism")
+            ? QStringLiteral("#FBF8F0")
+            : palette.id == QLatin1String("brutalism-dark")
+                ? QStringLiteral("#1D1D1D")
+                : (palette.light ? backgroundColor.darker(103) : backgroundColor.lighter(115)).name();
+        const QString foregroundColor = palette.id == QLatin1String("brutalism")
+            ? QStringLiteral("#111111")
+            : palette.id == QLatin1String("brutalism-dark")
+                ? QStringLiteral("#F4F0E6")
+                : palette.light ? QStringLiteral("#19191b") : QStringLiteral("#e5e7eb");
         result.append(QVariantMap{
             {"id", QLatin1String(palette.id)},
             {"name", QLatin1String(palette.name)},
             {"background", QLatin1String(palette.background)},
-            {"surface", (palette.light ? backgroundColor.darker(103) : backgroundColor.lighter(115)).name()},
-            {"foreground", palette.light ? "#19191b" : "#e5e7eb"},
+            {"surface", surfaceColor},
+            {"foreground", foregroundColor},
             {"accent", QLatin1String(palette.accent)},
             {"light", palette.light}
         });
+    };
+
+    const auto &definitions = paletteDefinitions();
+    for (qsizetype i = 0; i < definitions.size(); ++i) {
+        if (i == 2) {
+            result.append(QVariantMap{
+                {"id", "neo-brutalism"},
+                {"name", "Neo Brutalism"},
+                {"background", "#f5efde"},
+                {"surface", "#fffaf0"},
+                {"foreground", "#191919"},
+                {"accent", m_accent},
+                {"light", true}
+            });
+        }
+        appendDefinition(definitions.at(i));
     }
     return result;
 }
@@ -220,7 +314,44 @@ QVariantList Theme::palettes() const {
 bool Theme::setPalette(const QString &id) {
     if (!hasPalette(id))
         return false;
+    if (m_paletteId == id && m_savedPaletteId == id)
+        return true;
+
+    if (m_savedPaletteId != id) {
+        const QString configDirectory = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+        if (!QDir().mkpath(configDirectory))
+            return false;
+
+        QSettings settings(paletteSettingsFile(), QSettings::IniFormat);
+        settings.setValue("appearance/palette", id);
+        settings.sync();
+        if (settings.status() != QSettings::NoError)
+            return false;
+        m_savedPaletteId = id;
+    }
+
+    if (m_paletteId != id) {
+        m_paletteId = id;
+        emit changed();
+    }
+    return true;
+}
+
+bool Theme::previewPalette(const QString &id) {
+    if (!hasPalette(id))
+        return false;
     if (m_paletteId == id)
+        return true;
+
+    m_paletteId = id;
+    emit changed();
+    return true;
+}
+
+bool Theme::setCoverArtMode(const QString &mode) {
+    if (mode != "fill" && mode != "fit")
+        return false;
+    if (m_coverArtMode == mode)
         return true;
 
     const QString configDirectory = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
@@ -228,12 +359,33 @@ bool Theme::setPalette(const QString &id) {
         return false;
 
     QSettings settings(paletteSettingsFile(), QSettings::IniFormat);
-    settings.setValue("appearance/palette", id);
+    settings.setValue("appearance/coverArtMode", mode);
     settings.sync();
     if (settings.status() != QSettings::NoError)
         return false;
 
-    m_paletteId = id;
+    m_coverArtMode = mode;
+    emit changed();
+    return true;
+}
+
+bool Theme::setChapterTimeMode(const QString &mode) {
+    if (mode != "length" && mode != "position")
+        return false;
+    if (m_chapterTimeMode == mode)
+        return true;
+
+    const QString configDirectory = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    if (!QDir().mkpath(configDirectory))
+        return false;
+
+    QSettings settings(paletteSettingsFile(), QSettings::IniFormat);
+    settings.setValue("appearance/chapterTimeMode", mode);
+    settings.sync();
+    if (settings.status() != QSettings::NoError)
+        return false;
+
+    m_chapterTimeMode = mode;
     emit changed();
     return true;
 }

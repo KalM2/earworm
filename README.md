@@ -39,6 +39,12 @@ A smart audiobook player for the Omarchy desktop — inspired by Smart AudioBook
 
 MP3, M4A, M4B, OGG, Opus, FLAC, WMA, WAV, AAC
 
+## Fonts
+
+The interface bundles Inter for body text and Syne for display text. Both are
+licensed under the SIL Open Font License 1.1; their license texts are in
+`src/fonts/`.
+
 ## Building
 
 ```
@@ -55,4 +61,5 @@ The app appears in the Omarchy launcher (`Super + Space`).
 
 ## License
 
-MIT — includes patterns from Omacut (MIT, David Heinemeier Hansson).
+MIT — includes patterns from Omacut (MIT, David Heinemeier Hansson). Bundled
+fonts are separately licensed under the SIL Open Font License 1.1.

@@ -5,6 +5,7 @@
 #include <QMediaPlayer>
 #include <QAudioOutput>
 #include <QObject>
+#include <QPointer>
 #include <QTimer>
 
 #include "book.h"
@@ -14,6 +15,7 @@ class Player : public QObject {
     Q_PROPERTY(bool playing READ playing NOTIFY stateChanged)
     Q_PROPERTY(qreal speed READ speed WRITE setSpeed NOTIFY speedChanged)
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
+    Q_PROPERTY(qint64 bookPosition READ bookPosition NOTIFY positionChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY durationChanged)
     Q_PROPERTY(int currentChapter READ currentChapter NOTIFY chapterChanged)
     Q_PROPERTY(QString currentChapterTitle READ currentChapterTitle NOTIFY chapterChanged)
@@ -27,6 +29,7 @@ public:
     bool playing() const;
     qreal speed() const { return m_speed; }
     qint64 position() const;
+    qint64 bookPosition() const;
     qint64 duration() const;
     int currentChapter() const { return m_chapterIndex; }
     QString currentChapterTitle() const;
@@ -66,13 +69,16 @@ private slots:
 private:
     void loadChapter(int index);
     void saveProgress();
+    void recordLastPlayed(Book *book);
 
     QMediaPlayer *m_player;
     QAudioOutput *m_audioOutput;
     Book *m_book = nullptr;
+    QPointer<Book> m_activePlaybackBook;
     int m_chapterIndex = 0;
     qreal m_speed = 1.0;
     qreal m_volume = 1.0;
     QTimer m_progressTimer;
-    bool m_autoAdvancing = false;
+    bool m_chapterLoading = false;
+    bool m_restorePositionOnLoad = false;
 };

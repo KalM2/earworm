@@ -2,6 +2,7 @@
 
 #include <QGuiApplication>
 #include <QFont>
+#include <QFontDatabase>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -17,9 +18,10 @@ int main(int argc, char *argv[]) {
     app.setApplicationName("earworm");
     app.setApplicationVersion("0.1.0");
 
-    QFont appFont("JetBrainsMono Nerd Font");
-    appFont.setStyleHint(QFont::Monospace);
-    app.setFont(appFont);
+    if (QFontDatabase::addApplicationFont(":/fonts/Inter-Variable.ttf") < 0
+        || QFontDatabase::addApplicationFont(":/fonts/Syne-Variable.ttf") < 0) {
+        qFatal("Unable to load Earworm's bundled fonts");
+    }
 
     // Matches the window to earworm.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon.
@@ -35,6 +37,14 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
+
+    auto applyThemeFont = [&app, &theme] {
+        QFont appFont(theme.uiFontFamily());
+        appFont.setStyleHint(theme.brutalist() ? QFont::Monospace : QFont::SansSerif);
+        app.setFont(appFont);
+    };
+    applyThemeFont();
+    QObject::connect(&theme, &Theme::changed, &app, applyThemeFont);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);

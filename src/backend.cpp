@@ -32,7 +32,14 @@ void Backend::chooseFolder() {
 }
 
 void Backend::openBook(int index) {
-    Book *book = m_library.bookAt(index);
+    openBookObject(m_library.bookAt(index));
+}
+
+void Backend::openBookFolder(const QString &folder) {
+    openBookObject(m_library.bookByFolder(folder));
+}
+
+void Backend::openBookObject(Book *book) {
     if (!book) return;
 
     m_currentBook = book;

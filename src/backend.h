@@ -35,6 +35,7 @@ public:
 
     Q_INVOKABLE void chooseFolder();
     Q_INVOKABLE void openBook(int index);
+    Q_INVOKABLE void openBookFolder(const QString &folder);
     Q_INVOKABLE void backToLibrary();
     Q_INVOKABLE void addBookmark(const QString &label);
     Q_INVOKABLE void goToBookmark(int index);
@@ -52,6 +53,8 @@ signals:
     void errorChanged();
 
 private:
+    void openBookObject(Book *book);
+
     Library m_library;
     Player m_player;
     SleepTimer m_sleepTimer;

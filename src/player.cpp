@@ -3,6 +3,7 @@
 
 #include "player.h"
 
+#include <QDateTime>
 #include <QUrl>
 #include <algorithm>
 
@@ -15,8 +16,27 @@ Player::Player(QObject *parent)
     m_audioOutput->setVolume(m_volume);
 
     connect(m_player, &QMediaPlayer::mediaStatusChanged, this, &Player::onMediaStatusChanged);
-    connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this] { emit stateChanged(); });
-    connect(m_player, &QMediaPlayer::durationChanged, this, [this] { emit durationChanged(); });
+    connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this] {
+        if (m_player->playbackState() == QMediaPlayer::PlayingState) {
+            if (m_book && m_activePlaybackBook != m_book) {
+                m_activePlaybackBook = m_book;
+                recordLastPlayed(m_book);
+            }
+        } else if (m_activePlaybackBook) {
+            Book *book = m_activePlaybackBook.data();
+            m_activePlaybackBook.clear();
+            recordLastPlayed(book);
+        }
+        emit stateChanged();
+    });
+    connect(m_player, &QMediaPlayer::positionChanged, this, [this] {
+        if (!m_chapterLoading)
+            emit positionChanged();
+    });
+    connect(m_player, &QMediaPlayer::durationChanged, this, [this] {
+        if (!m_chapterLoading)
+            emit durationChanged();
+    });
 
     // Save progress every 3 seconds during playback.
     m_progressTimer.setInterval(3000);
@@ -24,6 +44,8 @@ Player::Player(QObject *parent)
 }
 
 Player::~Player() {
+    if (m_activePlaybackBook)
+        recordLastPlayed(m_activePlaybackBook.data());
     saveProgress();
 }
 
@@ -32,11 +54,17 @@ bool Player::playing() const {
 }
 
 qint64 Player::position() const {
-    return m_player->position();
+    return m_chapterLoading ? 0 : m_player->position();
+}
+
+qint64 Player::bookPosition() const {
+    if (!m_book)
+        return 0;
+    return m_book->chapterStartMs(m_chapterIndex) + position();
 }
 
 qint64 Player::duration() const {
-    return m_player->duration();
+    return m_chapterLoading ? 0 : m_player->duration();
 }
 
 QString Player::currentChapterTitle() const {
@@ -64,17 +92,26 @@ void Player::setVolume(qreal volume) {
 void Player::loadBook(Book *book) {
     if (m_book == book) return;
 
+    if (m_activePlaybackBook) {
+        recordLastPlayed(m_activePlaybackBook.data());
+        m_activePlaybackBook.clear();
+    }
     saveProgress();
     m_book = book;
     if (!m_book) {
         m_player->stop();
         m_player->setSource(QUrl());
         m_progressTimer.stop();
+        m_chapterLoading = false;
+        m_restorePositionOnLoad = false;
+        emit positionChanged();
+        emit durationChanged();
         emit bookChanged();
         return;
     }
 
     m_chapterIndex = book->currentChapter();
+    m_restorePositionOnLoad = true;
     loadChapter(m_chapterIndex);
 
     // Seek to the saved position after the media loads.
@@ -156,7 +193,10 @@ void Player::previousChapter() {
 void Player::goToChapter(int index) {
     if (!m_book || index < 0 || index >= m_book->chapterCount()) return;
     bool wasPlaying = playing();
+    saveProgress();
     m_chapterIndex = index;
+    m_book->setProgress(index, 0);
+    m_restorePositionOnLoad = false;
     loadChapter(index);
     if (wasPlaying) play();
     emit chapterChanged();
@@ -175,28 +215,39 @@ void Player::loadChapter(int index) {
     if (!m_book) return;
     QString path = m_book->chapterFilePath(index);
     if (path.isEmpty()) return;
+    m_chapterLoading = true;
     m_player->setSource(QUrl::fromLocalFile(path));
     m_player->setPlaybackRate(m_speed);
+    emit positionChanged();
+    emit durationChanged();
 }
 
 void Player::saveProgress() {
-    if (!m_book) return;
+    if (!m_book || m_chapterLoading) return;
     m_book->setProgress(m_chapterIndex, m_player->position());
+}
+
+void Player::recordLastPlayed(Book *book) {
+    if (book)
+        book->setLastPlayed(QDateTime::currentMSecsSinceEpoch());
 }
 
 void Player::onMediaStatusChanged(QMediaPlayer::MediaStatus status) {
     if (status == QMediaPlayer::LoadedMedia) {
-        // If we just loaded a book, seek to the saved position.
-        if (m_book && !m_autoAdvancing) {
-            qint64 savedPos = m_book->currentPositionMs();
-            if (savedPos > 0 && m_chapterIndex == m_book->currentChapter())
-                seekTo(savedPos);
-        }
-        m_autoAdvancing = false;
+        m_chapterLoading = false;
+        if (m_restorePositionOnLoad && m_book && m_chapterIndex == m_book->currentChapter())
+            seekTo(m_book->currentPositionMs());
+        m_restorePositionOnLoad = false;
+        emit positionChanged();
+        emit durationChanged();
+    } else if (status == QMediaPlayer::InvalidMedia) {
+        m_chapterLoading = false;
+        m_restorePositionOnLoad = false;
+        emit positionChanged();
+        emit durationChanged();
     } else if (status == QMediaPlayer::EndOfMedia) {
         // Auto-advance to next chapter.
         if (m_book && m_chapterIndex + 1 < m_book->chapterCount()) {
-            m_autoAdvancing = true;
             goToChapter(m_chapterIndex + 1);
             play();
         } else if (m_book) {
@@ -207,6 +258,5 @@ void Player::onMediaStatusChanged(QMediaPlayer::MediaStatus status) {
 }
 
 void Player::onPositionTick() {
-    emit positionChanged();
     saveProgress();
 }

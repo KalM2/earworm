@@ -27,13 +27,16 @@ class Book : public QObject {
     Q_PROPERTY(QString author READ author NOTIFY metaChanged)
     Q_PROPERTY(QString coverPath READ coverPath NOTIFY metaChanged)
     Q_PROPERTY(QString folder READ folder CONSTANT)
-    Q_PROPERTY(QString status READ status NOTIFY progressChanged)
+    Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(int chapterCount READ chapterCount NOTIFY metaChanged)
+    Q_PROPERTY(bool usesPartNumbering READ usesPartNumbering NOTIFY metaChanged)
+    Q_PROPERTY(bool hasNamedChapters READ hasNamedChapters NOTIFY metaChanged)
     Q_PROPERTY(int currentChapter READ currentChapter NOTIFY progressChanged)
     Q_PROPERTY(qint64 currentPositionMs READ currentPositionMs NOTIFY progressChanged)
     Q_PROPERTY(qint64 totalDurationMs READ totalDurationMs NOTIFY metaChanged)
     Q_PROPERTY(qint64 elapsedMs READ elapsedMs NOTIFY progressChanged)
     Q_PROPERTY(double progressPercent READ progressPercent NOTIFY progressChanged)
+    Q_PROPERTY(qint64 lastPlayedMs READ lastPlayedMs NOTIFY lastPlayedChanged)
 
 public:
     explicit Book(const QString &folder, QObject *parent = nullptr);
@@ -44,11 +47,14 @@ public:
     QString folder() const { return m_folder; }
     QString status() const { return m_status; }
     int chapterCount() const { return m_chapters.size(); }
+    bool usesPartNumbering() const;
+    bool hasNamedChapters() const;
     int currentChapter() const { return m_currentChapter; }
     qint64 currentPositionMs() const { return m_currentPositionMs; }
     qint64 totalDurationMs() const;
     qint64 elapsedMs() const;
     double progressPercent() const;
+    qint64 lastPlayedMs() const { return m_lastPlayedMs; }
 
     const QList<Chapter> &chapters() const { return m_chapters; }
     const QList<Bookmark> &bookmarks() const { return m_bookmarks; }
@@ -60,9 +66,10 @@ public:
     void setProgress(int chapterIndex, qint64 positionMs);
     void markFinished();
     void markNew();
+    void setLastPlayed(qint64 timestampMs);
 
     void addBookmark(const QString &label);
-    void removeBookmark(int index);
+    Q_INVOKABLE void removeBookmark(int index);
 
     void scanFiles();
     void loadState();
@@ -77,10 +84,13 @@ public:
     QString chapterFilePath(int index) const;
     Q_INVOKABLE QString chapterTitle(int index) const;
     Q_INVOKABLE qint64 chapterDurationMs(int index) const;
+    Q_INVOKABLE qint64 chapterStartMs(int index) const;
 
 signals:
     void metaChanged();
     void progressChanged();
+    void statusChanged();
+    void lastPlayedChanged();
     void bookmarksChanged();
 
 private:
@@ -96,6 +106,7 @@ private:
     QList<Chapter> m_chapters;
     int m_currentChapter = 0;
     qint64 m_currentPositionMs = 0;
+    qint64 m_lastPlayedMs = 0;
 
     QList<Bookmark> m_bookmarks;
 };
