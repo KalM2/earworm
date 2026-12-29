@@ -98,6 +98,27 @@ private slots:
         QCOMPARE(book.bookmarks().size(), 0);
     }
 
+    void bookmarksStaySortedByPlaybackPosition()
+    {
+        QTemporaryDir dir;
+        QVERIFY(writeSilentWav(dir.filePath("01.wav"), 20));
+        QVERIFY(writeSilentWav(dir.filePath("02.wav"), 20));
+
+        Book book(dir.path());
+        book.scanFiles();
+        book.setProgress(1, 0);
+        book.addBookmark("later chapter");
+        book.setProgress(0, 5000);
+        book.addBookmark("earlier position");
+        book.setProgress(0, 1000);
+        book.addBookmark("earliest position");
+
+        QCOMPARE(book.bookmarks().size(), 3);
+        QCOMPARE(book.bookmarks().at(0).label, QString("earliest position"));
+        QCOMPARE(book.bookmarks().at(1).label, QString("earlier position"));
+        QCOMPARE(book.bookmarks().at(2).label, QString("later chapter"));
+    }
+
     void bookChapterStartTimes()
     {
         QTemporaryDir dir;
@@ -350,6 +371,16 @@ private slots:
         for (QObject *textItem : actionTextItems)
             QVERIFY(textIsCentered(textItem));
 
+        QObject *buttonGalleryPage = rootObject->findChild<QObject *>("buttonGalleryPage");
+        QObject *buttonGalleryGrid = rootObject->findChild<QObject *>("buttonGalleryGrid");
+        QVERIFY(buttonGalleryPage);
+        QVERIFY(buttonGalleryGrid);
+        QTest::keyClick(window, Qt::Key_F12, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(buttonGalleryPage->property("visible").toBool());
+        QCOMPARE(buttonGalleryGrid->property("count").toInt(), 15);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!buttonGalleryPage->property("visible").toBool());
+
         backend.setView("library");
         QObject *openFolderButton = rootObject->findChild<QObject *>("openFolderButton");
         QObject *emptyLibraryAction = rootObject->findChild<QObject *>("emptyLibraryAction");
@@ -398,8 +429,21 @@ private slots:
         QTRY_VERIFY(compactSort->property("visible").toBool());
         QObject *bookGrid = rootObject->findChild<QObject *>("bookGrid");
         QObject *filtersRow = rootObject->findChild<QObject *>("libraryFilters");
+        QObject *libraryView = rootObject->findChild<QObject *>("libraryView");
         QVERIFY(bookGrid);
         QVERIFY(filtersRow);
+        QVERIFY(libraryView);
+        QQuickItem *filterTabs = findVisualItem(qobject_cast<QQuickItem *>(filtersRow),
+                                                "libraryFilterTabs");
+        QVERIFY(filterTabs);
+        for (const char *filterName : {"libraryFilter_all", "libraryFilter_new",
+                                       "libraryFilter_started", "libraryFilter_finished"}) {
+            QQuickItem *filter = findVisualItem(filterTabs, filterName);
+            QVERIFY(filter);
+            QTRY_VERIFY(filter->x() + filter->width() <= filterTabs->width() + 1);
+        }
+        QTRY_VERIFY(compactSort->property("x").toReal() + compactSort->property("width").toReal()
+                    <= libraryView->property("width").toReal() + 1);
         QTRY_VERIFY((allFilter = findVisualItem(qobject_cast<QQuickItem *>(filtersRow),
                                                 "libraryFilter_all")));
         QTRY_VERIFY((allFilterLabel = findVisualItem(qobject_cast<QQuickItem *>(filtersRow),
@@ -430,14 +474,20 @@ private slots:
         QObject *sortOptionText = findVisualItem(sortPopupContent, "sortOptionText");
         QVERIFY(sortOptionText);
         QVERIFY(textIsCentered(sortOptionText));
-        QVERIFY(QMetaObject::invokeMethod(sortPopup, "close"));
-        QTRY_VERIFY(!sortPopup->property("visible").toBool());
-        compactSort->setProperty("currentIndex", 1);
-        QVERIFY(QMetaObject::invokeMethod(compactSort, "activated", Q_ARG(int, 1)));
+        QQuickItem *titleOption = findVisualItem(sortPopupContent, "sortOptionDelegate_1");
+        QVERIFY(titleOption);
+        QVERIFY(QMetaObject::invokeMethod(titleOption, "click"));
         QTRY_COMPARE(backend.library()->sortOrder(), QString("title"));
-        compactSort->setProperty("currentIndex", 0);
-        QVERIFY(QMetaObject::invokeMethod(compactSort, "activated", Q_ARG(int, 0)));
+        QTRY_COMPARE(compactSort->property("currentIndex").toInt(), 1);
+        QTRY_VERIFY(!sortPopup->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(sortPopup, "open"));
+        QTRY_VERIFY(sortPopup->property("visible").toBool());
+        sortPopupContent = sortPopup->property("contentItem").value<QQuickItem *>();
+        QQuickItem *recentOption = findVisualItem(sortPopupContent, "sortOptionDelegate_0");
+        QVERIFY(recentOption);
+        QVERIFY(QMetaObject::invokeMethod(recentOption, "click"));
         QTRY_COMPARE(backend.library()->sortOrder(), QString("recently-played"));
+        QTRY_COMPARE(compactSort->property("currentIndex").toInt(), 0);
         QCOMPARE(accessibleName(librarySettings), QString("Settings"));
         QTRY_VERIFY(openFolderButton->property("x").toReal() + openFolderButton->property("width").toReal()
                     <= libraryHeader->property("width").toReal() + 1);
@@ -490,8 +540,8 @@ private slots:
         QVERIFY(speedPopover);
         QVERIFY(sleepTimerPopover);
         const char *controlNames[] = {
-            "previousChapterButton", "rewindButton", "playbackButton",
-            "forwardButton", "nextChapterButton"
+            "rewindButton", "rewind10Button", "playbackButton",
+            "forward10Button", "forwardButton"
         };
         for (const char *controlName : controlNames) {
             QObject *control = rootObject->findChild<QObject *>(controlName);
@@ -535,13 +585,13 @@ private slots:
                     + actionRow->property("width").toReal() / 2
                     - actionRow->parent()->property("width").toReal() / 2) < 1);
         const char *minimalControls[] = {
-            "previousChapterButton", "rewindButton", "forwardButton", "nextChapterButton"
+            "rewindButton", "rewind10Button", "forward10Button", "forwardButton"
         };
         for (const char *controlName : minimalControls) {
             QObject *control = rootObject->findChild<QObject *>(controlName);
             QVERIFY(control);
             QCOMPARE(control->property("hardShadow").toBool(), false);
-            QCOMPARE(control->property("iconOnly").toBool(), true);
+            QCOMPARE(control->property("buttonVariant").toString(), QString("square"));
         }
         QCOMPARE(speedButton->property("hardShadow").toBool(), false);
         QCOMPARE(sleepTimerButton->property("hardShadow").toBool(), false);
@@ -556,10 +606,10 @@ private slots:
         QVERIFY(speedDown);
         QVERIFY(speedUp);
         for (QObject *button : {speedDown, speedUp}) {
-            QCOMPARE(qRound(button->property("width").toReal()), 76);
-            QCOMPARE(qRound(button->property("height").toReal()), 44);
+            QVERIFY(button->property("width").toReal() >= 76);
+            QVERIFY(button->property("height").toReal() >= 44);
             QVERIFY(textIsCentered(button->findChild<QObject *>("actionButtonText")));
-            QObject *buttonIcon = button->findChild<QObject *>("playerControlIcon");
+            QObject *buttonIcon = button->findChild<QObject *>("actionButtonIcon");
             QVERIFY(buttonIcon);
             QObject *buttonImage = buttonIcon->findChild<QObject *>("playerControlIconImage");
             QVERIFY(buttonImage);
@@ -649,8 +699,8 @@ private slots:
 
             backend.setView("player");
             QTRY_VERIFY(playerControls->property("visible").toBool());
-            for (const char *name : {"previousChapterButton", "rewindButton",
-                                     "forwardButton", "nextChapterButton"}) {
+            for (const char *name : {"rewindButton", "rewind10Button", "forward10Button",
+                                     "forwardButton"}) {
                 QObject *button = rootObject->findChild<QObject *>(name);
                 QVERIFY(button);
                 QCOMPARE(qRound(button->property("width").toReal()), 48);
@@ -664,7 +714,7 @@ private slots:
                 QVERIFY(button);
                 QVERIFY(button->property("height").toReal() >= 44);
                 QVERIFY(textIsCentered(button->findChild<QObject *>("actionButtonText")));
-                QObject *actionIcon = button->findChild<QObject *>("playerControlIcon");
+                QObject *actionIcon = button->findChild<QObject *>("actionButtonIcon");
                 QVERIFY(actionIcon);
                 QCOMPARE(actionIcon->property("iconColor").value<QColor>(),
                          QColor(theme.foreground()));
@@ -698,8 +748,20 @@ private slots:
             rewindImage->property("source").toString().mid(19).toUtf8());
         const QString forwardSvg = QUrl::fromPercentEncoding(
             forwardImage->property("source").toString().mid(19).toUtf8());
-        QVERIFY(rewindSvg.contains(">10</text>"));
+        QVERIFY(rewindSvg.contains(">30</text>"));
         QVERIFY(forwardSvg.contains(">30</text>"));
+        QObject *rewind10Image = rootObject->findChild<QObject *>("rewind10Button")
+                                     ->findChild<QObject *>("playerControlIconImage");
+        QObject *forward10Image = rootObject->findChild<QObject *>("forward10Button")
+                                      ->findChild<QObject *>("playerControlIconImage");
+        QVERIFY(rewind10Image);
+        QVERIFY(forward10Image);
+        const QString rewind10Svg = QUrl::fromPercentEncoding(
+            rewind10Image->property("source").toString().mid(19).toUtf8());
+        const QString forward10Svg = QUrl::fromPercentEncoding(
+            forward10Image->property("source").toString().mid(19).toUtf8());
+        QVERIFY(rewind10Svg.contains(">10</text>"));
+        QVERIFY(forward10Svg.contains(">10</text>"));
 
         const QString screenshotDirectory = qEnvironmentVariable("EARWORM_SCREENSHOT_DIR");
         if (!screenshotDirectory.isEmpty()) {
@@ -711,6 +773,7 @@ private slots:
             QTRY_COMPARE(chapterPositionLabel->property("text").toString(),
                          QString("Part 4 of 13"));
             QTRY_VERIFY(!currentChapterTitle->property("visible").toBool());
+            backend.addBookmark("Screenshot note");
             const QList<QPair<QString, QSize>> viewports{
                 {QStringLiteral("wide"), QSize(1440, 900)},
                 {QStringLiteral("360"), QSize(360, 800)}
@@ -720,17 +783,48 @@ private slots:
                 QVERIFY(theme.previewPalette(paletteId));
                 for (const auto &viewport : viewports) {
                     window->resize(viewport.second);
-                    for (const QString &view : {QStringLiteral("player"), QStringLiteral("library")}) {
-                        backend.setView(view);
+                    for (const QString &screen : {
+                             QStringLiteral("player"), QStringLiteral("library"),
+                             QStringLiteral("chapters"), QStringLiteral("bookmarks"),
+                             QStringLiteral("settings")}) {
+                        if (screen == "settings") {
+                            QVERIFY(QMetaObject::invokeMethod(rootObject, "openThemePicker"));
+                        } else {
+                            backend.setView(screen);
+                        }
                         QTest::qWait(150);
+                        if (screen == "bookmarks" || screen == "chapters") {
+                            QObject *backButton = rootObject->findChild<QObject *>(
+                                screen == "bookmarks" ? "bookmarksBackButton" : "chaptersBackButton");
+                            QVERIFY(backButton);
+                            QTRY_VERIFY(backButton->property("visible").toBool());
+                            QVERIFY(backButton->property("width").toReal() >= 44);
+                            QCOMPARE(accessibleName(backButton), QString("Back to Player"));
+                            QObject *actionRow = backButton->findChild<QObject *>(
+                                "actionButtonContentRow");
+                            QObject *actionIcon = backButton->findChild<QObject *>("actionButtonIcon");
+                            QObject *actionLabel = backButton->findChild<QObject *>("actionButtonText");
+                            QVERIFY(actionRow);
+                            QVERIFY(actionIcon);
+                            QVERIFY(actionLabel);
+                            QVERIFY(qAbs(actionRow->property("x").toReal()
+                                         + actionRow->property("width").toReal() / 2
+                                         - actionRow->parent()->property("width").toReal() / 2) < 1);
+                            QVERIFY(actionLabel->property("x").toReal()
+                                    >= actionIcon->property("x").toReal()
+                                       + actionIcon->property("width").toReal() + 7);
+                        }
                         const QImage screenshot = window->grabWindow();
                         QVERIFY(!screenshot.isNull());
                         const QString path = QDir(screenshotDirectory).filePath(
-                            paletteId + "-" + view + "-" + viewport.first + ".png");
+                            paletteId + "-" + screen + "-" + viewport.first + ".png");
                         QVERIFY2(screenshot.save(path), qPrintable(path));
+                        if (screen == "settings")
+                            QVERIFY(QMetaObject::invokeMethod(rootObject, "cancelThemeChoice"));
                     }
                 }
             }
+            backend.currentBook()->removeBookmark(0);
             backend.player()->goToChapter(0);
             QVERIFY(theme.previewPalette("neo-brutalism"));
             backend.setView("player");
@@ -797,7 +891,24 @@ private slots:
         QVERIFY(dialog);
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QCOMPARE(backend.bookmarkModel()->count(), 1);
-        backend.removeBookmark(0);
+        backend.setView("bookmarks");
+        QQuickItem *bookmarksList = findVisualItem(window->contentItem(), "bookmarksListView");
+        QVERIFY(bookmarksList);
+        QQuickItem *removeBookmarkButton = nullptr;
+        QTRY_VERIFY((removeBookmarkButton = findVisualItem(bookmarksList, "removeBookmarkButton")));
+        QObject *bookmarkUndoButton = rootObject->findChild<QObject *>("bookmarkUndoButton");
+        QObject *bookmarkDeleteTimer = rootObject->findChild<QObject *>("bookmarkDeleteTimer");
+        QVERIFY(bookmarkUndoButton);
+        QVERIFY(bookmarkDeleteTimer);
+        bookmarkDeleteTimer->setProperty("interval", 6000);
+        QVERIFY(QMetaObject::invokeMethod(removeBookmarkButton, "click"));
+        QTRY_VERIFY(bookmarkUndoButton->property("visible").toBool());
+        QCOMPARE(backend.bookmarkModel()->count(), 1);
+        QVERIFY(QMetaObject::invokeMethod(bookmarkUndoButton, "click"));
+        QTRY_VERIFY(!bookmarkUndoButton->property("visible").toBool());
+        QCOMPARE(backend.bookmarkModel()->count(), 1);
+        bookmarkDeleteTimer->setProperty("interval", 1);
+        QVERIFY(QMetaObject::invokeMethod(removeBookmarkButton, "click"));
         QTRY_COMPARE(backend.bookmarkModel()->count(), 0);
 
         QTemporaryDir emptyLibrary;
@@ -894,6 +1005,8 @@ private slots:
         QVERIFY(QDir().mkpath(QFileInfo(settingsPath).absolutePath()));
         QSettings settings(settingsPath, QSettings::IniFormat);
         settings.setValue("appearance/palette", "neo-brutalism");
+        settings.setValue("appearance/coverArtMode", "fill");
+        settings.setValue("appearance/chapterTimeMode", "length");
         settings.sync();
         QCOMPARE(settings.status(), QSettings::NoError);
 
@@ -926,10 +1039,18 @@ private slots:
         QCOMPARE(theme.accentForeground(), QString("black"));
         QVERIFY(theme.light());
         QVERIFY(!theme.setPalette("not-a-palette"));
+        QVERIFY(theme.setCoverArtMode("fit"));
+        QVERIFY(theme.setChapterTimeMode("position"));
+        QVERIFY(!theme.setCoverArtMode("stretch"));
+        QVERIFY(!theme.setChapterTimeMode("chapter"));
 
         Theme restored(dir.path());
         QCOMPARE(restored.paletteId(), QString("brutalism"));
         QCOMPARE(restored.paletteName(), QString("Brutalism"));
+        QCOMPARE(restored.coverArtMode(), QString("fit"));
+        QCOMPARE(restored.chapterTimeMode(), QString("position"));
+        QVERIFY(theme.setCoverArtMode("fill"));
+        QVERIFY(theme.setChapterTimeMode("length"));
         QVERIFY(theme.setPalette("neo-brutalism"));
     }
 
