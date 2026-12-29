@@ -1,19 +1,16 @@
-// PortalFilePicker — xdg-desktop-portal folder chooser over D-Bus.
-// Based on Omacut's portal file picker (MIT, David Heinemeier Hansson).
+// FolderPicker — xdg-desktop-portal folder chooser over D-Bus.
 
-#include "portalfilepicker.h"
+#include "folderpicker.h"
 
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusMessage>
-#include <QDBusPendingReply>
-#include <QGuiApplication>
 #include <QRandomGenerator>
 #include <QUrl>
 
-PortalFilePicker::PortalFilePicker(QObject *parent) : QObject(parent) {}
+FolderPicker::FolderPicker(QObject *parent) : QObject(parent) {}
 
-void PortalFilePicker::openFolder(const QString &title) {
+void FolderPicker::openFolder(const QString &title) {
     auto bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) {
         emit failed(tr("The desktop session bus is unavailable."));
@@ -105,7 +102,7 @@ void PortalFilePicker::openFolder(const QString &title) {
     }
 }
 
-void PortalFilePicker::onResponse(uint response, const QVariantMap &results) {
+void FolderPicker::onResponse(uint response, const QVariantMap &results) {
     // Disconnect so stale signals don't fire.
     auto bus = QDBusConnection::sessionBus();
     if (!m_requestPath.path().isEmpty()) {

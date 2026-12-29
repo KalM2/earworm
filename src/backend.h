@@ -7,7 +7,7 @@
 #include "bookmarkmodel.h"
 #include "library.h"
 #include "player.h"
-#include "portalfilepicker.h"
+#include "folderpicker.h"
 #include "sleeptimer.h"
 
 class Backend : public QObject {
@@ -59,7 +59,7 @@ private:
     Player m_player;
     SleepTimer m_sleepTimer;
     BookmarkModel m_bookmarkModel;
-    PortalFilePicker m_picker;
+    FolderPicker m_picker;
 
     Book *m_currentBook = nullptr;
     QString m_view = "library"; // "library", "player", "chapters", "bookmarks"

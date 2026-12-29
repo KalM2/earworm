@@ -6,12 +6,12 @@
 Backend::Backend(QObject *parent)
     : QObject(parent), m_sleepTimer(&m_player) {
 
-    connect(&m_picker, &PortalFilePicker::folderSelected, this, [this](const QString &path) {
+    connect(&m_picker, &FolderPicker::folderSelected, this, [this](const QString &path) {
         m_library.setRootFolder(path);
         m_error.clear();
         emit errorChanged();
     });
-    connect(&m_picker, &PortalFilePicker::failed, this, [this](const QString &message) {
+    connect(&m_picker, &FolderPicker::failed, this, [this](const QString &message) {
         m_error = message;
         emit errorChanged();
     });

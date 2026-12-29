@@ -1,10 +1,10 @@
 pkgname=earworm
 pkgver=0.1.0
-pkgrel=3
+pkgrel=4
 pkgdesc='A smart audiobook player for the desktop'
 arch=('x86_64' 'aarch64')
 license=('MIT' 'OFL-1.1')
-depends=('qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-wayland' 'xdg-desktop-portal' 'ffmpeg')
+depends=('qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-svg' 'qt6-wayland' 'xdg-desktop-portal' 'ffmpeg')
 makedepends=('gcc' 'make')
 source=()
 sha256sums=()

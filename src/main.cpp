@@ -1,6 +1,6 @@
 // earworm — a smart audiobook player for the desktop.
 
-#include <QGuiApplication>
+#include <QApplication>
 #include <QFont>
 #include <QFontDatabase>
 #include <QIcon>
@@ -10,11 +10,12 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "iconprovider.h"
 #include "theme.h"
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
     app.setApplicationName("earworm");
     app.setApplicationVersion("0.1.0");
 
@@ -40,13 +41,14 @@ int main(int argc, char *argv[]) {
 
     auto applyThemeFont = [&app, &theme] {
         QFont appFont(theme.uiFontFamily());
-        appFont.setStyleHint(theme.brutalist() ? QFont::Monospace : QFont::SansSerif);
+        appFont.setStyleHint(QFont::SansSerif);
         app.setFont(appFont);
     };
     applyThemeFont();
     QObject::connect(&theme, &Theme::changed, &app, applyThemeFont);
 
     QQmlApplicationEngine engine;
+    engine.addImageProvider("earworm-icons", new SvgIconProvider);
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);

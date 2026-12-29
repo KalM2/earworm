@@ -5,122 +5,110 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: 960
-    height: 680
+    width: 1000
+    height: 760
     minimumWidth: 360
-    minimumHeight: 360
+    minimumHeight: 420
     visible: true
     title: qsTr("Earworm")
-    color: tokens.bg
+    color: theme.background
 
-    readonly property bool compactLayout: width < 760 || height < 600
     readonly property bool narrowLayout: width < 600
-    readonly property bool stackedLayout: width < 900
-    readonly property bool reducedMotion:
-        Qt.styleHints.accessibility.motionPreference === Qt.ReducedMotion
-    readonly property int contentMargin: narrowLayout ? tokens.space16 : tokens.space24
-    readonly property int coverSize: width >= 900 ? 360
-        : width < 600
-            ? Math.max(96, Math.min(256, (width - 2 * contentMargin) * 0.7,
-                                   Math.max(96, (height - 240) * 0.55)))
-            : Math.min(288, width * 0.4)
+    readonly property bool compactLayout: width < 760 || height < 620
+    readonly property bool wideChapterSidebar: width >= 920 && height >= 560
+    readonly property int pageMargin: narrowLayout ? theme.spaceLG + theme.spaceXS : theme.space2XL
+    readonly property int coverSize: narrowLayout
+        ? Math.max(180, Math.min(250, width - 76))
+        : Math.min(compactLayout ? 250 : 320, Math.max(240, height * 0.43))
     readonly property string chapterTimeMode: theme.chapterTimeMode
-
-    Material.theme: theme.light ? Material.Light : Material.Dark
-    Material.primary: theme.accent
-    Material.background: tokens.surface
-    Material.foreground: tokens.text
-    Material.accent: theme.accent
-    Material.roundedScale: theme.radius
-
-    QtObject {
-        id: tokens
-        readonly property color bg: theme.bg
-        readonly property color surface: theme.surface
-        readonly property color text: theme.text
-        readonly property color textMuted: theme.textMuted
-        readonly property color border: theme.border
-        readonly property color accent: theme.accent
-        readonly property color interactionBackground: theme.interactionBackground
-        readonly property color interactionForeground: theme.interactionForeground
-        readonly property string uiFont: theme.uiFontFamily
-        readonly property string displayFont: theme.displayFontFamily
-        readonly property string monoFont: theme.monoFontFamily
-        readonly property bool brutalist: theme.brutalist
-        readonly property bool uppercaseLabels: theme.uppercaseLabels
-        readonly property real labelLetterSpacing: theme.labelLetterSpacing
-        readonly property int borderWidth: theme.borderWidth
-        readonly property int thinBorderWidth: theme.thinBorderWidth
-        readonly property int shadowOffset: theme.shadowOffset
-        readonly property int radiusSmall: theme.smallRadius
-        readonly property int radiusLarge: theme.largeRadius
-        readonly property int space4: theme.space4
-        readonly property int space8: theme.space8
-        readonly property int space16: theme.space16
-        readonly property int space24: theme.space24
-        readonly property int space32: theme.space32
-        readonly property int space48: theme.space48
-    }
-
-    QtObject {
-        id: neoPalette
-        readonly property color ink: tokens.text
-        readonly property color paper: tokens.bg
-        readonly property color surface: tokens.surface
-        readonly property color muted: tokens.textMuted
-        readonly property color accent: tokens.accent
-        readonly property color success: tokens.accent
-        readonly property color danger: tokens.accent
-    }
-
     property bool helpVisible: false
     property bool bookmarkVisible: false
-    property bool themePickerVisible: false
-    property bool themeSaveError: false
-    property bool preferenceSaveError: false
-    property bool buttonGalleryVisible: false
+    property bool settingsSaveError: false
     property bool errorVisible: false
-    property string paletteBeforePreview: ""
+    property bool chapterSidebarExpanded: true
+    property string settingsReturnView: "library"
     property string lastHiddenFolder: ""
     property string lastHiddenTitle: ""
     property int pendingBookmarkIndex: -1
     property var pendingBookmarkBook: null
 
-    function openThemePicker() {
+    Material.theme: theme.light ? Material.Light : Material.Dark
+    Material.primary: theme.accent
+    Material.accent: theme.accent
+    Material.background: theme.background
+    Material.foreground: theme.foreground
+    Material.roundedScale: theme.radius
+
+    function formatShortDuration(milliseconds) {
+        const totalMinutes = Math.max(0, Math.round(milliseconds / 60000))
+        const hours = Math.floor(totalMinutes / 60)
+        const minutes = totalMinutes % 60
+        return hours > 0 ? qsTr("%1h %2m").arg(hours).arg(minutes)
+                         : qsTr("%1m").arg(minutes)
+    }
+
+    function remainingAtSpeed(totalMs, positionMs, speed) {
+        return Math.ceil(Math.max(0, totalMs - positionMs) / Math.max(0.01, speed))
+    }
+
+    function coverVariant(title) {
+        let hash = 0
+        for (let i = 0; i < title.length; ++i)
+            hash = (hash * 31 + title.charCodeAt(i)) | 0
+        return Math.abs(hash) % 2 === 0
+                ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.14)
+                : theme.border
+    }
+
+    function openSettings() {
         helpVisible = false
-        audiobookControls.closePopovers()
         bookmarkVisible = false
-        themeSaveError = false
-        preferenceSaveError = false
-        paletteBeforePreview = theme.paletteId
-        themePickerVisible = true
+        audiobookControls.closePopovers()
+        settingsSaveError = false
+        settingsReturnView = backend.view === "settings" ? settingsReturnView : backend.view
+        backend.setView("settings")
     }
 
-    function selectPalette(id) {
-        themeSaveError = !theme.previewPalette(id)
-    }
-
-    function applyThemeChoice() {
-        if (theme.setPalette(theme.paletteId)) {
-            themePickerVisible = false
-            themeSaveError = false
-        } else {
-            themeSaveError = true
-        }
-    }
-
-    function cancelThemeChoice() {
-        theme.previewPalette(paletteBeforePreview)
-        themePickerVisible = false
-        themeSaveError = false
+    function closeSettings() {
+        backend.setView(settingsReturnView === "settings" ? "library" : settingsReturnView)
     }
 
     function saveCoverArtMode(mode) {
-        preferenceSaveError = !theme.setCoverArtMode(mode)
+        settingsSaveError = !theme.setCoverArtMode(mode)
     }
 
     function saveChapterTimeMode(mode) {
-        preferenceSaveError = !theme.setChapterTimeMode(mode)
+        settingsSaveError = !theme.setChapterTimeMode(mode)
+    }
+
+    function saveThemeMode(mode) {
+        settingsSaveError = !theme.setThemeMode(mode)
+    }
+
+    function saveAccentPreset(preset) {
+        settingsSaveError = !theme.setAccentPreset(preset)
+    }
+
+    function saveFollowOmarchyAccent(enabled) {
+        settingsSaveError = !theme.setFollowOmarchyAccent(enabled)
+    }
+
+    function openBookmarkDialog() {
+        if (!backend.currentBook)
+            return
+        helpVisible = false
+        audiobookControls.closePopovers()
+        bookmarkNameField.text = ""
+        bookmarkVisible = true
+        Qt.callLater(function() {
+            bookmarkNameField.forceActiveFocus()
+            bookmarkNameField.selectAll()
+        })
+    }
+
+    function saveBookmark() {
+        backend.addBookmark(bookmarkNameField.text.trim())
+        bookmarkVisible = false
     }
 
     function requestBookmarkRemoval(index) {
@@ -151,45 +139,6 @@ ApplicationWindow {
             book.removeBookmark(index)
     }
 
-    function formatShortDuration(milliseconds) {
-        const totalMinutes = Math.max(0, Math.round(milliseconds / 60000))
-        const hours = Math.floor(totalMinutes / 60)
-        const minutes = totalMinutes % 60
-        return hours > 0 ? qsTr("%1h %2m").arg(hours).arg(minutes)
-                          : qsTr("%1m").arg(minutes)
-    }
-
-    function coverVariant(title) {
-        let hash = 0
-        for (let i = 0; i < title.length; ++i)
-            hash = (hash * 31 + title.charCodeAt(i)) | 0
-        const choice = Math.abs(hash) % 2
-        return choice === 0 ? theme.surface : theme.accent
-    }
-
-    function coverVariantText(title) {
-        let hash = 0
-        for (let i = 0; i < title.length; ++i)
-            hash = (hash * 31 + title.charCodeAt(i)) | 0
-        return Math.abs(hash) % 2 === 1 ? theme.accentForeground : theme.text
-    }
-
-    function buttonGalleryItems() {
-        const variants = [
-            { variant: "primary", label: qsTr("Play / Pause"), icon: "play" },
-            { variant: "square", label: qsTr("Skip"), icon: "forward30" },
-            { variant: "toolbar", label: qsTr("Library"), icon: "library" }
-        ]
-        const states = ["normal", "hover", "pressed", "focus", "disabled"]
-        const result = []
-        for (const variant of variants) {
-            for (const state of states)
-                result.push({ variant: variant.variant, label: variant.label,
-                              icon: variant.icon, state: state })
-        }
-        return result
-    }
-
     function hideLibraryBook(folder, title) {
         if (!backend.library.hideBook(folder))
             return
@@ -204,29 +153,6 @@ ApplicationWindow {
         lastHiddenFolder = ""
         lastHiddenTitle = ""
         hideUndoTimer.stop()
-    }
-
-    function openBookmarkDialog() {
-        if (!backend.currentBook) return
-
-        helpVisible = false
-        audiobookControls.closePopovers()
-        bookmarkNameField.text = ""
-        bookmarkVisible = true
-        Qt.callLater(function() {
-            bookmarkNameField.forceActiveFocus()
-            bookmarkNameField.selectAll()
-        })
-    }
-
-    function saveBookmark() {
-        const label = bookmarkNameField.text.trim()
-        backend.addBookmark(label)
-        bookmarkVisible = false
-    }
-
-    function remainingAtSpeed(totalMs, positionMs, speed) {
-        return Math.ceil(Math.max(0, totalMs - positionMs) / Math.max(0.01, speed))
     }
 
     Connections {
@@ -247,7 +173,6 @@ ApplicationWindow {
         interval: 8000
         onTriggered: win.errorVisible = false
     }
-
     Timer {
         id: hideUndoTimer
         interval: 6000
@@ -256,7 +181,6 @@ ApplicationWindow {
             win.lastHiddenTitle = ""
         }
     }
-
     Timer {
         id: bookmarkDeleteTimer
         objectName: "bookmarkDeleteTimer"
@@ -264,112 +188,119 @@ ApplicationWindow {
         onTriggered: win.commitBookmarkRemoval()
     }
 
-    // Keyboard shortcuts
-    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible && !win.themePickerVisible; onActivated: win.helpVisible = !win.helpVisible }
-    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible && !win.themePickerVisible; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible && !win.themePickerVisible; onActivated: backend.player.togglePlayPause() }
-    Shortcut { sequence: "Right"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible && !win.themePickerVisible; onActivated: backend.player.skipForward(30) }
-    Shortcut { sequence: "Left"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible && !win.themePickerVisible; onActivated: backend.player.skipBackward(10) }
-    Shortcut { sequence: "N"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible && !win.themePickerVisible; onActivated: backend.player.nextChapter() }
-    Shortcut { sequence: "P"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible && !win.themePickerVisible; onActivated: backend.player.previousChapter() }
-    Shortcut { sequence: "]"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible && !win.themePickerVisible; onActivated: backend.player.speedUp() }
-    Shortcut { sequence: "["; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible && !win.themePickerVisible; onActivated: backend.player.speedDown() }
-    Shortcut { sequence: "B"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible && !win.themePickerVisible; onActivated: win.openBookmarkDialog() }
-    Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible && !win.themePickerVisible; onActivated: audiobookControls.toggleSleepTimer() }
+    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible; onActivated: Qt.quit() }
+    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible; onActivated: backend.player.togglePlayPause() }
+    Shortcut { sequence: "Right"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible; onActivated: backend.player.skipForward(30) }
+    Shortcut { sequence: "Left"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible; onActivated: backend.player.skipBackward(10) }
+    Shortcut { sequence: "N"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible; onActivated: backend.player.nextChapter() }
+    Shortcut { sequence: "P"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible; onActivated: backend.player.previousChapter() }
+    Shortcut { sequence: "]"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible; onActivated: backend.player.speedUp() }
+    Shortcut { sequence: "["; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible; onActivated: backend.player.speedDown() }
+    Shortcut { sequence: "B"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible; onActivated: win.openBookmarkDialog() }
+    Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible; onActivated: audiobookControls.toggleSleepTimer() }
     Shortcut { sequence: "T"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible; onActivated: {
-        if (win.themePickerVisible) win.cancelThemeChoice()
-        else win.openThemePicker()
-    }}
-    Shortcut { sequence: "Ctrl+Shift+F12"; context: Qt.ApplicationShortcut; onActivated: {
-        win.buttonGalleryVisible = !win.buttonGalleryVisible
-        win.helpVisible = false
-        win.bookmarkVisible = false
-        if (win.themePickerVisible) win.cancelThemeChoice()
+        if (backend.view === "settings") win.closeSettings()
+        else win.openSettings()
     }}
     Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: {
-        if (win.themePickerVisible) win.cancelThemeChoice()
-        else if (win.bookmarkVisible) win.bookmarkVisible = false
-        else if (win.buttonGalleryVisible) win.buttonGalleryVisible = false
+        if (win.bookmarkVisible) win.bookmarkVisible = false
         else if (win.helpVisible) win.helpVisible = false
-        else if (audiobookControls.sleepTimerOpen || audiobookControls.speedPopoverOpen) audiobookControls.closePopovers()
+        else if (backend.view === "settings") win.closeSettings()
+        else if (audiobookControls.sleepTimerOpen || audiobookControls.speedPopoverOpen)
+            audiobookControls.closePopovers()
         else if (backend.view !== "library") backend.backToLibrary()
     }}
-    Shortcut { sequence: "O"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible && !win.themePickerVisible; onActivated: backend.chooseFolder() }
-    Shortcut { sequence: "C"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible && !win.themePickerVisible; onActivated: {
+    Shortcut { sequence: "O"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible; onActivated: backend.chooseFolder() }
+    Shortcut { sequence: "C"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible; onActivated: {
         if (backend.view === "player") backend.setView("chapters")
         else if (backend.view === "chapters") backend.setView("player")
     }}
-    Shortcut { sequence: "M"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible && !win.themePickerVisible; onActivated: {
+    Shortcut { sequence: "M"; context: Qt.ApplicationShortcut; enabled: !win.bookmarkVisible; onActivated: {
         if (backend.view === "player") backend.setView("bookmarks")
         else if (backend.view === "bookmarks") backend.setView("player")
     }}
+    Shortcut { sequence: "H"; context: Qt.ApplicationShortcut; enabled: backend.view === "player" && win.wideChapterSidebar; onActivated: win.chapterSidebarExpanded = !win.chapterSidebarExpanded }
 
-    // Right-to-left languages mirror the window; the Translator sets the
-    // application's layout direction.
     Item {
         anchors.fill: parent
         LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
         LayoutMirroring.childrenInherit: true
 
-        // Library view
         ColumnLayout {
             id: libraryView
             objectName: "libraryView"
             anchors.fill: parent
-            anchors.margins: win.contentMargin
-            spacing: theme.space16
+            anchors.margins: win.pageMargin
+            spacing: theme.spaceLG
             visible: backend.view === "library"
 
             RowLayout {
                 objectName: "libraryHeader"
                 Layout.fillWidth: true
-                spacing: theme.space16
+                spacing: theme.spaceMD
 
-                Label {
-                    text: qsTr("EARWORM")
-                    font.family: theme.displayFontFamily
-                    font.pixelSize: win.narrowLayout ? 22 : 28
-                    font.weight: Font.ExtraBold
-                    color: theme.text
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: theme.spaceXS / 4
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Your library")
+                        font.family: theme.displayFontFamily
+                        font.pixelSize: narrowLayout ? 23 : 29
+                        font.weight: Font.DemiBold
+                        color: theme.foreground
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        text: qsTr("EARWORM  ·  A QUIET PLACE TO LISTEN")
+                        font.family: theme.uiFontFamily
+                        font.pixelSize: theme.textMicro
+                        font.letterSpacing: 1
+                        color: theme.muted
+                        visible: !narrowLayout
+                    }
                 }
+
+                Item { Layout.fillWidth: true }
 
                 TextField {
                     id: librarySearch
                     objectName: "librarySearch"
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 80
+                    Layout.preferredWidth: 240
+                    Layout.minimumWidth: 100
+                    visible: !narrowLayout
                     Accessible.name: qsTr("Search audiobooks")
-                    placeholderText: qsTr("Search books or authors")
-                    visible: !win.narrowLayout
+                    placeholderText: qsTr("Search your library")
                     text: backend.library.search
                     font.family: theme.uiFontFamily
-                    font.pixelSize: 14
-                    color: theme.text
+                    font.pixelSize: theme.textBody
+                    color: theme.foreground
                     onTextEdited: backend.library.search = text
                     background: Rectangle {
                         color: theme.surface
                         border.color: librarySearch.activeFocus ? theme.accent : theme.border
-                        border.width: librarySearch.activeFocus ? theme.borderWidth : theme.thinBorderWidth
-                        radius: theme.radius
+                        border.width: librarySearch.activeFocus ? 1.5 : 1
+                        radius: theme.smallRadius
                     }
                 }
 
-                NeoButton {
+                QuietButton {
                     objectName: "openFolderButton"
-                    text: win.narrowLayout ? qsTr("Open") : qsTr("Open Folder")
+                    text: narrowLayout ? qsTr("Add") : qsTr("Add books")
                     buttonVariant: "primary"
-                    implicitHeight: 48
-                    font.family: theme.uiFontFamily
-                    font.pixelSize: 13
+                    iconType: "plus"
+                    Accessible.name: qsTr("Open Folder")
                     onClicked: backend.chooseFolder()
                 }
 
-                NeoButton {
+                QuietButton {
                     objectName: "librarySettingsButton"
                     buttonVariant: "square"
                     iconType: "settings"
                     Accessible.name: qsTr("Settings")
-                    onClicked: win.openThemePicker()
+                    onClicked: win.openSettings()
                 }
             }
 
@@ -377,19 +308,128 @@ ApplicationWindow {
                 id: compactLibrarySearch
                 objectName: "compactLibrarySearch"
                 Layout.fillWidth: true
-                visible: win.narrowLayout
+                visible: narrowLayout
                 Accessible.name: qsTr("Search audiobooks")
-                placeholderText: qsTr("Search books or authors")
+                placeholderText: qsTr("Search your library")
                 text: backend.library.search
                 font.family: theme.uiFontFamily
-                font.pixelSize: 14
-                color: theme.text
+                font.pixelSize: theme.textBody
+                color: theme.foreground
                 onTextEdited: backend.library.search = text
                 background: Rectangle {
                     color: theme.surface
                     border.color: compactLibrarySearch.activeFocus ? theme.accent : theme.border
-                    border.width: compactLibrarySearch.activeFocus ? theme.borderWidth : theme.thinBorderWidth
-                    radius: theme.radius
+                    border.width: compactLibrarySearch.activeFocus ? 1.5 : 1
+                    radius: theme.smallRadius
+                }
+            }
+
+            Item {
+                id: continueListening
+                objectName: "continueListening"
+                Layout.fillWidth: true
+                Layout.preferredHeight: narrowLayout ? 112 : 126
+                visible: backend.library.recentBook !== null && backend.library.count > 0
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: theme.surface
+                    border.color: theme.border
+                    border.width: 1
+                    radius: theme.largeRadius
+                }
+
+                RowLayout {
+                    z: 1
+                    anchors.fill: parent
+                    anchors.margins: narrowLayout ? 12 : 16
+                    spacing: theme.spaceMD
+
+                    Item {
+                        Layout.preferredWidth: narrowLayout ? 68 : 88
+                        Layout.preferredHeight: narrowLayout ? 84 : 94
+                        Rectangle {
+                            anchors.fill: parent
+                            color: backend.library.recentBook
+                                   ? win.coverVariant(backend.library.recentBook.title) : theme.background
+                            radius: theme.smallRadius
+                            Image {
+                                anchors.fill: parent
+                                source: backend.library.recentBook && backend.library.recentBook.coverPath
+                                        ? "file://" + backend.library.recentBook.coverPath : ""
+                                fillMode: theme.coverArtMode === "fit"
+                                          ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                                visible: backend.library.recentBook && backend.library.recentBook.coverPath !== ""
+                            }
+                            Label {
+                                anchors.centerIn: parent
+                                text: backend.library.recentBook
+                                      ? backend.library.recentBook.title.charAt(0).toUpperCase() : ""
+                                color: theme.accent
+                                font.pixelSize: theme.textTitle
+                                font.weight: Font.DemiBold
+                                visible: !backend.library.recentBook
+                                         || backend.library.recentBook.coverPath === ""
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: theme.spaceXS
+                        Label {
+                            text: qsTr("PICK UP WHERE YOU LEFT OFF")
+                            color: theme.muted
+                            font.pixelSize: theme.textMicro
+                            font.letterSpacing: 1
+                            font.weight: Font.DemiBold
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: backend.library.recentBook ? backend.library.recentBook.title : ""
+                            color: theme.foreground
+                            font.pixelSize: narrowLayout ? 14 : 16
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: backend.library.recentBook
+                                  ? qsTr("Part %1  ·  %2 left").arg(backend.library.recentBook.currentChapter + 1)
+                                    .arg(win.formatShortDuration(Math.max(0,
+                                      backend.library.recentBook.chapterDurationMs(
+                                          backend.library.recentBook.currentChapter)
+                                      - backend.library.recentBook.currentPositionMs)))
+                                  : ""
+                            color: theme.muted
+                            font.pixelSize: theme.textCaption
+                            elide: Text.ElideRight
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            height: 3
+                            color: theme.border
+                            radius: 2
+                            Rectangle {
+                                width: parent.width * Math.min(1, backend.library.recentBook
+                                    ? backend.library.recentBook.progressPercent / 100 : 0)
+                                height: parent.height
+                                color: theme.accent
+                                radius: 2
+                            }
+                        }
+                    }
+
+                    QuietButton {
+                        text: narrowLayout ? qsTr("Resume") : qsTr("Keep listening")
+                        buttonVariant: "toolbar"
+                        Accessible.name: qsTr("Resume")
+                        onClicked: {
+                            if (backend.library.recentBook)
+                                backend.openBookFolder(backend.library.recentBook.folder)
+                        }
+                    }
                 }
             }
 
@@ -397,13 +437,13 @@ ApplicationWindow {
                 objectName: "libraryFilters"
                 Layout.fillWidth: true
                 visible: backend.library.totalBookCount > 0
+                spacing: theme.spaceSM
 
                 Flow {
                     objectName: "libraryFilterTabs"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    spacing: theme.space8
-
+                    spacing: theme.spaceXS
                     Repeater {
                         model: [
                             { label: qsTr("All"), value: "all" },
@@ -411,18 +451,14 @@ ApplicationWindow {
                             { label: qsTr("Started"), value: "started" },
                             { label: qsTr("Finished"), value: "finished" }
                         ]
-
-                        delegate: NeoButton {
-                            id: filterButton
+                        delegate: QuietButton {
                             objectName: "libraryFilter_" + modelData.value
                             required property var modelData
                             buttonVariant: "text"
                             tabStyle: true
-                            tertiary: true
-                            textObjectName: "libraryFilterLabel_" + modelData.value
-                            text: modelData.label + " " + backend.library.countForFilter(modelData.value)
-                            implicitHeight: 44
                             highlighted: backend.library.filter === modelData.value
+                            textObjectName: "libraryFilterLabel_" + modelData.value
+                            text: modelData.label + "  " + backend.library.countForFilter(modelData.value)
                             Accessible.name: modelData.label + " "
                                               + backend.library.countForFilter(modelData.value)
                             onClicked: backend.library.setFilter(modelData.value)
@@ -433,17 +469,14 @@ ApplicationWindow {
                 ThemedComboBox {
                     id: librarySort
                     objectName: "librarySort"
-                    implicitWidth: 184
-                    implicitHeight: 44
+                    implicitWidth: 180
+                    visible: !narrowLayout
                     Accessible.name: qsTr("Sort audiobooks")
                     model: [qsTr("Recently played"), qsTr("Title"), qsTr("Author"), qsTr("Length")]
-                    currentIndex: ["recently-played", "title", "author", "length"].indexOf(backend.library.sortOrder)
-                    font.family: theme.uiFontFamily
-                    font.pixelSize: 12
-                    font.capitalization: theme.uppercaseLabels ? Font.AllUppercase : Font.MixedCase
-                    visible: !win.narrowLayout
-                    Layout.alignment: Qt.AlignRight
-                    onActivated: backend.library.sortOrder = ["recently-played", "title", "author", "length"][currentIndex]
+                    currentIndex: ["recently-played", "title", "author", "length"]
+                                  .indexOf(backend.library.sortOrder)
+                    onActivated: backend.library.sortOrder =
+                        ["recently-played", "title", "author", "length"][currentIndex]
                 }
             }
 
@@ -451,181 +484,52 @@ ApplicationWindow {
                 id: compactLibrarySort
                 objectName: "compactLibrarySort"
                 Layout.fillWidth: true
-                implicitHeight: 44
+                visible: narrowLayout && backend.library.totalBookCount > 0
                 Accessible.name: qsTr("Sort audiobooks")
                 model: [qsTr("Recently played"), qsTr("Title"), qsTr("Author"), qsTr("Length")]
-                currentIndex: ["recently-played", "title", "author", "length"].indexOf(backend.library.sortOrder)
-                font.family: theme.uiFontFamily
-                font.pixelSize: 12
-                font.capitalization: theme.uppercaseLabels ? Font.AllUppercase : Font.MixedCase
-                visible: win.narrowLayout && backend.library.totalBookCount > 0
-                onActivated: backend.library.sortOrder = ["recently-played", "title", "author", "length"][currentIndex]
-            }
-
-            Item {
-                id: continueListening
-                objectName: "continueListening"
-                Layout.fillWidth: true
-                Layout.preferredHeight: 144
-                visible: backend.library.recentBook !== null && backend.library.count > 0
-
-                Rectangle {
-                    anchors.fill: parent
-                    color: theme.surface
-                    border.color: theme.border
-                    border.width: theme.thinBorderWidth
-                    radius: theme.radius
-                }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: theme.space16
-                    spacing: theme.space16
-
-                    Item {
-                        Layout.preferredWidth: 104
-                        Layout.preferredHeight: 104
-
-                    Rectangle {
-                        anchors.fill: parent
-                        color: theme.surface
-                    }
-
-                        Image {
-                            anchors.fill: parent
-                            source: backend.library.recentBook && backend.library.recentBook.coverPath
-                                    ? "file://" + backend.library.recentBook.coverPath : ""
-                        fillMode: theme.coverArtMode === "fit"
-                                  ? Image.PreserveAspectFit : Image.PreserveAspectCrop
-                            visible: backend.library.recentBook && backend.library.recentBook.coverPath !== ""
-                        }
-
-                        Rectangle {
-                            anchors.fill: parent
-                            visible: !backend.library.recentBook || backend.library.recentBook.coverPath === ""
-                            color: win.coverVariant(backend.library.recentBook ? backend.library.recentBook.title : "")
-
-                            Label {
-                                anchors.fill: parent
-                                anchors.margins: theme.space8
-                                text: backend.library.recentBook ? backend.library.recentBook.title : ""
-                                color: win.coverVariantText(backend.library.recentBook ? backend.library.recentBook.title : "")
-                                font.family: theme.displayFontFamily
-                                font.pixelSize: 15
-                                font.weight: Font.Bold
-                                wrapMode: Text.WordWrap
-                                maximumLineCount: 4
-                                elide: Text.ElideRight
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        spacing: theme.space8
-
-                        Label {
-                            text: qsTr("Continue listening")
-                            color: theme.textMuted
-                            font.family: theme.uiFontFamily
-                            font.pixelSize: 11
-                            font.capitalization: Font.AllUppercase
-                            font.letterSpacing: theme.labelLetterSpacing
-                        }
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: backend.library.recentBook ? backend.library.recentBook.title : ""
-                            color: theme.text
-                            font.family: theme.displayFontFamily
-                            font.pixelSize: 18
-                            font.weight: Font.Bold
-                            elide: Text.ElideRight
-                        }
-
-                        Label {
-                            text: backend.library.recentBook
-                                  ? qsTr("Part %1 · %2 left").arg(backend.library.recentBook.currentChapter + 1)
-                                        .arg(win.formatShortDuration(Math.max(0,
-                                            backend.library.recentBook.chapterDurationMs(backend.library.recentBook.currentChapter)
-                                            - backend.library.recentBook.currentPositionMs)))
-                                  : ""
-                            color: theme.textMuted
-                            font.family: theme.monoFontFamily
-                            font.pixelSize: 12
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 4
-                            color: theme.background
-                            Rectangle {
-                                width: parent.width * Math.min(1, backend.library.recentBook
-                                                                 ? backend.library.recentBook.progressPercent / 100 : 0)
-                                height: parent.height
-                                color: theme.accent
-                            }
-                        }
-                    }
-
-                    NeoButton {
-                        text: qsTr("Resume")
-                        buttonVariant: "toolbar"
-                        implicitHeight: 48
-                        font.family: theme.uiFontFamily
-                        font.pixelSize: 13
-                        onClicked: {
-                            if (backend.library.recentBook)
-                                backend.openBookFolder(backend.library.recentBook.folder)
-                        }
-                    }
-                }
+                currentIndex: ["recently-played", "title", "author", "length"]
+                              .indexOf(backend.library.sortOrder)
+                onActivated: backend.library.sortOrder =
+                    ["recently-played", "title", "author", "length"][currentIndex]
             }
 
             Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 visible: backend.library.count === 0
-
                 ColumnLayout {
                     anchors.centerIn: parent
-                    spacing: theme.space16
-
+                    width: Math.min(parent.width, 340)
+                    spacing: theme.spaceMD
                     Label {
+                        Layout.fillWidth: true
                         text: !backend.library.rootFolder
-                              ? qsTr("Open a folder to add audiobooks")
+                              ? qsTr("A good story starts here")
                               : backend.library.totalBookCount === 0
                                 ? qsTr("No audiobooks found")
-                                : qsTr("No audiobooks match these filters")
+                                : qsTr("Nothing matches just yet")
                         font.family: theme.displayFontFamily
-                        font.pixelSize: 20
-                        font.weight: Font.Bold
-                        color: theme.text
+                        font.pixelSize: theme.textTitle - 3
+                        font.weight: Font.DemiBold
+                        color: theme.foreground
+                        wrapMode: Text.WordWrap
                         horizontalAlignment: Text.AlignHCenter
-                        Layout.alignment: Qt.AlignHCenter
                     }
-
                     Label {
+                        Layout.fillWidth: true
                         text: !backend.library.rootFolder
-                              ? qsTr("Choose a folder containing audiobook files.")
-                              : qsTr("Change your search or show hidden books in Settings.")
-                        font.family: theme.uiFontFamily
-                        font.pixelSize: 13
-                        color: theme.textMuted
+                              ? qsTr("Choose a folder containing your audiobook files.")
+                              : qsTr("Try another search or adjust your library filters.")
+                        font.pixelSize: theme.textBody
+                        color: theme.muted
+                        wrapMode: Text.WordWrap
                         horizontalAlignment: Text.AlignHCenter
-                        Layout.alignment: Qt.AlignHCenter
                     }
-
-                    NeoButton {
+                    QuietButton {
                         objectName: "emptyLibraryAction"
-                        text: !backend.library.rootFolder ? qsTr("Open Folder") : qsTr("Show All Books")
-                        buttonVariant: !backend.library.rootFolder ? "primary" : "text"
-                        implicitHeight: 48
-                        font.family: theme.uiFontFamily
-                        font.pixelSize: 13
                         Layout.alignment: Qt.AlignHCenter
+                        buttonVariant: "primary"
+                        text: !backend.library.rootFolder ? qsTr("Choose a folder") : qsTr("Show all books")
                         onClicked: {
                             if (!backend.library.rootFolder)
                                 backend.chooseFolder()
@@ -645,9 +549,10 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 visible: backend.library.count > 0
-                readonly property int columns: Math.max(1, Math.floor((width + theme.space24) / 224))
-                cellWidth: Math.floor((width - (columns - 1) * theme.space24) / columns)
-                cellHeight: cellWidth + 120
+                readonly property int columns: Math.max(1, Math.min(5,
+                    Math.floor((width + theme.spaceMD) / 300)))
+                cellWidth: Math.floor((width - (columns - 1) * theme.spaceMD) / columns)
+                cellHeight: cellWidth + theme.space2XL * 3
                 clip: true
                 model: backend.library
                 boundsBehavior: Flickable.StopAtBounds
@@ -664,185 +569,184 @@ ApplicationWindow {
                     required property var totalDuration
                     width: bookGrid.cellWidth
                     height: bookGrid.cellHeight
+                    readonly property real artSize: width - 24
+                    property bool hovered: false
+                    property bool pressed: false
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: title + (author ? qsTr(" by ") + author : "")
+                    Keys.onReturnPressed: backend.openBook(index)
+                    Keys.onEnterPressed: backend.openBook(index)
 
                     Rectangle {
-                        id: cardSurface
                         anchors.fill: parent
-                        anchors.margins: theme.space8
-                        color: cardMouse.containsMouse
-                               ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.18)
-                               : "transparent"
-                        border.color: theme.border
-                        border.width: cardMouse.containsMouse ? theme.borderWidth : 0
-                        radius: theme.radius
+                        anchors.margins: 2
+                        color: bookCard.pressed ? theme.border
+                            : bookCard.hovered ? theme.surface : "transparent"
+                        border.color: bookCard.activeFocus ? theme.accent
+                            : bookCard.hovered ? theme.border : "transparent"
+                        border.width: bookCard.activeFocus ? 2 : 1
+                        radius: theme.largeRadius
                     }
 
                     ColumnLayout {
-                        id: cardColumn
                         anchors.fill: parent
-                        anchors.margins: theme.space16
-                        spacing: theme.space8
-
+                        anchors.margins: theme.spaceSM
+                        spacing: theme.spaceSM - theme.spaceXS / 2
                         Item {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: cardColumn.width
-
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredWidth: Math.min(bookCard.artSize, narrowLayout ? 280 : 320)
+                            Layout.preferredHeight: Math.min(bookCard.artSize, narrowLayout ? 280 : 320)
                             Rectangle {
                                 anchors.fill: parent
-                                color: theme.surface
-                            }
-
-                            Image {
-                                anchors.fill: parent
-                                source: coverPath ? "file://" + coverPath : ""
-                                fillMode: theme.coverArtMode === "fit"
-                                          ? Image.PreserveAspectFit : Image.PreserveAspectCrop
-                                visible: coverPath !== ""
-                                clip: true
-                            }
-
-                            Rectangle {
-                                anchors.fill: parent
-                                visible: !coverPath || coverPath === ""
                                 color: win.coverVariant(title)
-
+                                radius: theme.smallRadius
+                                Image {
+                                    anchors.fill: parent
+                                    source: coverPath ? "file://" + coverPath : ""
+                                    fillMode: theme.coverArtMode === "fit"
+                                              ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                                    visible: coverPath !== ""
+                                }
                                 Label {
                                     anchors.fill: parent
-                                    anchors.margins: theme.space16
+                                    anchors.margins: theme.spaceMD
                                     text: title
-                                    color: win.coverVariantText(title)
-                                    font.family: theme.displayFontFamily
-                                    font.pixelSize: Math.min(24, Math.max(16, parent.width / 8))
-                                    font.weight: Font.Bold
+                                    color: theme.accent
+                                    font.pixelSize: Math.max(17, Math.min(25, parent.width / 8))
+                                    font.weight: Font.DemiBold
                                     wrapMode: Text.WordWrap
                                     maximumLineCount: 5
                                     elide: Text.ElideRight
                                     verticalAlignment: Text.AlignVCenter
+                                    visible: !coverPath
+                                }
+                                Label {
+                                    anchors.left: parent.left
+                                    anchors.top: parent.top
+                                    anchors.margins: 8
+                                    text: qsTr("New")
+                                    visible: status === "new"
+                                    color: theme.foreground
+                                    font.pixelSize: theme.textMicro
+                                    leftPadding: 8
+                                    rightPadding: 8
+                                    topPadding: 4
+                                    bottomPadding: 4
+                                    background: Rectangle {
+                                        color: theme.surface
+                                        radius: 8
+                                    }
+                                }
+                                Label {
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 8
+                                    text: qsTr("Finished")
+                                    visible: status === "finished"
+                                    color: theme.foreground
+                                    font.pixelSize: theme.textMicro
+                                    leftPadding: 8
+                                    rightPadding: 8
+                                    topPadding: 4
+                                    bottomPadding: 4
+                                    background: Rectangle {
+                                        color: theme.surface
+                                        radius: 8
+                                    }
                                 }
                             }
-
-                            Label {
-                                anchors.left: parent.left
-                                anchors.top: parent.top
-                                anchors.margins: theme.space8
-                                text: qsTr("NEW")
-                                visible: status === "new"
-                                color: theme.text
-                                font.family: theme.monoFontFamily
-                                font.pixelSize: 10
-                                font.bold: true
-                                leftPadding: 6
-                                rightPadding: 6
-                                topPadding: 4
-                                bottomPadding: 4
-                                background: Rectangle { color: theme.surface }
-                            }
-
-                            Label {
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: theme.space8
-                                text: "✓"
-                                visible: status === "finished"
-                                color: theme.accentForeground
-                                font.pixelSize: 18
-                                font.bold: true
-                                width: 28
-                                height: 28
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                                background: Rectangle { color: theme.accent }
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 2
-                            color: theme.background
-                            visible: status === "started"
                             Rectangle {
-                                width: parent.width * Math.max(0, Math.min(1, progress / 100))
-                                height: parent.height
-                                color: theme.accent
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                height: 3
+                                color: theme.border
+                                radius: 2
+                                visible: status === "started"
+                                Rectangle {
+                                    width: parent.width * Math.max(0, Math.min(1, progress / 100))
+                                    height: parent.height
+                                    color: theme.accent
+                                    radius: 2
+                                }
                             }
                         }
-
                         Label {
                             Layout.fillWidth: true
                             text: title
-                            font.family: theme.displayFontFamily
-                            font.pixelSize: 14
-                            font.weight: Font.Bold
-                            color: theme.text
+                            font.pixelSize: theme.textBody
+                            font.weight: Font.DemiBold
+                            color: theme.foreground
                             elide: Text.ElideRight
                             maximumLineCount: 2
                             wrapMode: Text.WordWrap
                         }
-
                         Label {
                             Layout.fillWidth: true
                             text: author || qsTr("Unknown author")
-                            font.family: theme.monoFontFamily
-                            font.pixelSize: 11
-                            color: theme.textMuted
+                            font.pixelSize: theme.textCaption
+                            color: theme.muted
                             elide: Text.ElideRight
                         }
-
                         Label {
                             text: win.formatShortDuration(totalDuration)
-                            font.family: theme.monoFontFamily
-                            font.pixelSize: 11
-                            color: theme.textMuted
+                            font.pixelSize: theme.textMicro
+                            color: theme.muted
                             visible: totalDuration > 0
                         }
                     }
 
-                    NeoButton {
+                    QuietButton {
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        anchors.margins: theme.space8
+                        anchors.margins: 6
                         objectName: "bookActionsButton"
                         buttonVariant: "square"
                         iconType: "more"
-                        implicitWidth: 48
-                        implicitHeight: 48
-                        tertiary: true
+                        implicitWidth: 36
+                        implicitHeight: 36
                         Accessible.name: qsTr("Book actions")
-                        z: 2
+                        z: 3
                         onClicked: bookMenu.open()
                     }
-
                     Menu {
                         id: bookMenu
                         MenuItem {
                             text: qsTr("Mark finished")
-                            font.capitalization: theme.uppercaseLabels ? Font.AllUppercase : Font.MixedCase
                             visible: status !== "finished"
                             onTriggered: backend.library.markBookFinished(folder)
                         }
                         MenuItem {
                             text: qsTr("Mark unplayed")
-                            font.capitalization: theme.uppercaseLabels ? Font.AllUppercase : Font.MixedCase
                             visible: status !== "new"
                             onTriggered: backend.library.markBookNew(folder)
                         }
                         MenuItem {
                             text: qsTr("Remove from library")
-                            font.capitalization: theme.uppercaseLabels ? Font.AllUppercase : Font.MixedCase
                             onTriggered: win.hideLibraryBook(folder, title)
                         }
                     }
-
                     MouseArea {
-                        id: cardMouse
                         anchors.fill: parent
                         z: 1
                         hoverEnabled: true
-                        preventStealing: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: mouse.button === Qt.RightButton
-                                   ? bookMenu.open() : backend.openBook(index)
+                        onEntered: bookCard.hovered = true
+                        onExited: {
+                            bookCard.hovered = false
+                            bookCard.pressed = false
+                        }
+                        onPressed: bookCard.pressed = true
+                        onReleased: bookCard.pressed = false
+                        onClicked: {
+                            bookCard.forceActiveFocus()
+                            if (mouse.button === Qt.RightButton)
+                                bookMenu.open()
+                            else
+                                backend.openBook(index)
+                        }
                     }
                 }
             }
@@ -850,20 +754,18 @@ ApplicationWindow {
             Label {
                 Layout.fillWidth: true
                 text: backend.library.error
-                color: theme.text
+                color: theme.accent
                 visible: backend.library.error !== ""
-                font.family: theme.uiFontFamily
-                font.pixelSize: 12
+                font.pixelSize: theme.textSmall
             }
         }
 
-        // Player view
         ColumnLayout {
             objectName: "playerView"
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(parent.width - 2 * win.contentMargin, 1100)
+            width: Math.min(parent.width - 2 * win.pageMargin, 1040)
             visible: backend.view === "player" && backend.currentBook
             spacing: 0
 
@@ -878,243 +780,337 @@ ApplicationWindow {
                 ColumnLayout {
                     width: playerScrollView.availableWidth
                     height: Math.max(implicitHeight, playerScrollView.availableHeight)
-                    spacing: 0
+                    spacing: theme.spaceMD
 
-                // Top bar
-                Flow {
-                    objectName: "playerHeader"
-                    Layout.fillWidth: true
-                    spacing: win.narrowLayout ? theme.space4 : theme.space8
-
-                    NeoButton {
-                        objectName: "libraryBackButton"
-                        iconType: "library"
-                        text: qsTr("Library")
-                        buttonVariant: "toolbar"
-                        implicitHeight: 44
-                        Accessible.name: qsTr("Back to Library")
-                        onClicked: backend.backToLibrary()
-                    }
-
-                    NeoButton {
-                        objectName: "bookmarksListButton"
-                        iconType: "bookmarks"
-                        text: qsTr("Bookmarks")
-                        buttonVariant: "toolbar"
-                        implicitHeight: 44
-                        Accessible.name: qsTr("Open bookmarks")
-                        onClicked: backend.setView("bookmarks")
-                    }
-
-                    NeoButton {
-                        objectName: "settingsButton"
-                        iconType: "settings"
-                        text: qsTr("Settings")
-                        buttonVariant: "toolbar"
-                        implicitHeight: 44
-                        onClicked: win.openThemePicker()
-                    }
-                }
-
-                Item {
-                    Layout.fillHeight: true
-                }
-
-                // Cover and info
-                GridLayout {
-                    id: playerMediaFlow
-                    objectName: "playerCoverInfo"
-                    Layout.fillWidth: true
-                    columns: win.stackedLayout ? 1 : 2
-                    columnSpacing: win.stackedLayout ? theme.space16 : theme.space24
-                    rowSpacing: theme.space16
-
-                    Item {
-                        objectName: "playerCoverSlot"
-                        Layout.column: 0
-                        Layout.row: 0
-                        Layout.fillWidth: win.stackedLayout
-                        Layout.preferredWidth: win.stackedLayout
-                            ? playerMediaFlow.width
-                            : win.coverSize + theme.shadowOffset
-                        Layout.preferredHeight: win.coverSize + theme.shadowOffset
-                        Layout.alignment: Qt.AlignVCenter
-
-                        Rectangle {
-                            x: win.stackedLayout
-                               ? (parent.width - width) / 2 + theme.shadowOffset
-                               : theme.shadowOffset
-                            y: theme.shadowOffset
-                            width: win.coverSize
-                            height: win.coverSize
-                            color: theme.border
-                            radius: theme.smallRadius
-                        }
-
-                        Rectangle {
-                            width: win.coverSize
-                            height: win.coverSize
-                            x: win.stackedLayout ? (parent.width - width) / 2 : 0
-                            color: theme.surface
-                            radius: theme.smallRadius
-                            border.color: theme.border
-                            border.width: theme.borderWidth
-                            clip: true
-
-                            Image {
-                                anchors.fill: parent
-                                source: backend.currentBook && backend.currentBook.coverPath
-                                        ? "file://" + backend.currentBook.coverPath : ""
-                                fillMode: Image.PreserveAspectCrop
-                                visible: backend.currentBook && backend.currentBook.coverPath !== ""
-                            }
-
-                            Label {
-                                anchors.centerIn: parent
-                                text: backend.currentBook ? backend.currentBook.title.charAt(0).toUpperCase() : ""
-                                font.family: theme.displayFontFamily
-                                font.pixelSize: win.compactLayout ? 48 : 72
-                                font.weight: Font.ExtraBold
-                                color: neoPalette.ink
-                                visible: !backend.currentBook || !backend.currentBook.coverPath || backend.currentBook.coverPath === ""
-                            }
-                        }
-                    }
-
-                    // Book info
-                    ColumnLayout {
-                        objectName: "playerBookInfo"
-                        Layout.column: win.stackedLayout ? 0 : 1
-                        Layout.row: win.stackedLayout ? 1 : 0
+                    RowLayout {
+                        objectName: "playerHeader"
                         Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.alignment: Qt.AlignVCenter
-                        spacing: win.compactLayout ? theme.space8 : theme.space16
-
-                        Label {
-                            text: backend.currentBook ? backend.currentBook.title : ""
-                            font.family: theme.displayFontFamily
-                            font.pixelSize: win.compactLayout ? 18 : 24
-                            font.weight: Font.Bold
-                            color: theme.text
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            wrapMode: Text.WordWrap
-                            maximumLineCount: 2
-                            elide: Text.ElideRight
+                        spacing: theme.spaceXS
+                        QuietButton {
+                            objectName: "libraryBackButton"
+                            buttonVariant: "toolbar"
+                            iconType: "back"
+                            text: qsTr("Library")
+                            Accessible.name: qsTr("Back to Library")
+                            onClicked: backend.backToLibrary()
                         }
-
-                        Label {
-                            text: backend.currentBook ? backend.currentBook.author : ""
-                            font.pixelSize: win.compactLayout ? 12 : 16
-                            color: theme.textMuted
-                            visible: backend.currentBook && backend.currentBook.author !== ""
+                        Item { Layout.fillWidth: true }
+                        QuietButton {
+                            objectName: "bookmarksListButton"
+                            buttonVariant: "toolbar"
+                            iconType: "bookmarks"
+                            text: narrowLayout ? "" : qsTr("Bookmarks")
+                            Accessible.name: qsTr("Open bookmarks")
+                            onClicked: backend.setView("bookmarks")
                         }
-
-                        Item { height: theme.space8 }
-
-                        Label {
-                            objectName: "currentChapterTitle"
-                            text: backend.player.currentChapterTitle
-                            font.family: theme.displayFontFamily
-                            font.pixelSize: 14
-                            font.weight: Font.Bold
-                            color: theme.text
-                            visible: backend.currentBook
-                                     && !backend.currentBook.usesPartNumbering
-                                     && backend.player.currentChapterTitle.trim() !== ""
-                                     && backend.player.currentChapterTitle.trim().toLowerCase()
-                                        !== backend.currentBook.title.trim().toLowerCase()
+                        QuietButton {
+                            objectName: "toggleChapterSidebarButton"
+                            buttonVariant: "toolbar"
+                            iconType: "chapters"
+                            text: chapterSidebarExpanded ? qsTr("Hide chapters") : qsTr("Chapters")
+                            visible: wideChapterSidebar
+                            highlighted: chapterSidebarExpanded
+                            Accessible.name: chapterSidebarExpanded
+                                ? qsTr("Hide chapter sidebar") : qsTr("Show chapter sidebar")
+                            onClicked: chapterSidebarExpanded = !chapterSidebarExpanded
                         }
-
-                        Label {
-                            objectName: "chapterPositionLabel"
-                            text: {
-                                if (!backend.currentBook)
-                                    return ""
-                                const label = backend.currentBook.usesPartNumbering
-                                    ? qsTr("Part %1 of %2")
-                                    : qsTr("Chapter %1 of %2")
-                                return label.arg(backend.player.currentChapter + 1)
-                                            .arg(backend.currentBook.chapterCount)
-                            }
-                            font.pixelSize: 12
-                            color: theme.textMuted
+                        QuietButton {
+                            objectName: "mobileChaptersButton"
+                            buttonVariant: "toolbar"
+                            iconType: "chapters"
+                            text: qsTr("Chapters")
+                            visible: narrowLayout && backend.currentBook
+                                     && (backend.currentBook.usesPartNumbering
+                                         || backend.currentBook.hasNamedChapters)
+                            Accessible.name: qsTr("Open chapters")
+                            onClicked: backend.setView("chapters")
                         }
+                        QuietButton {
+                            objectName: "settingsButton"
+                            buttonVariant: "square"
+                            iconType: "settings"
+                            Accessible.name: qsTr("Settings")
+                            onClicked: win.openSettings()
+                        }
+                    }
 
-                        ColumnLayout {
-                            objectName: "bookProgressSummary"
-                            Layout.fillWidth: true
-                            spacing: theme.space8
+                    GridLayout {
+                        id: playerCoverInfo
+                        objectName: "playerCoverInfo"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        columns: narrowLayout ? 1 : chapterSidebarExpanded && wideChapterSidebar ? 3 : 2
+                        columnSpacing: narrowLayout ? theme.spaceLG : theme.spaceXL
+                        rowSpacing: theme.spaceLG
 
-                            Label {
-                                text: backend.currentBook
-                                      ? qsTr("%1% of book · %2 left at %3")
-                                        .arg(Math.round(100 * backend.player.bookPosition
-                                              / Math.max(1, backend.currentBook.totalDurationMs)))
-                                        .arg(backend.formatDuration(win.remainingAtSpeed(
-                                            backend.currentBook.totalDurationMs,
-                                            backend.player.bookPosition,
-                                            backend.player.speed)))
-                                        .arg(backend.formatSpeed(backend.player.speed))
-                                      : ""
-                                font.pixelSize: 12
-                                color: theme.textMuted
-                                Layout.fillWidth: true
-                                wrapMode: Text.WordWrap
-                            }
-
+                        Item {
+                            id: playerCoverSlot
+                            objectName: "playerCoverSlot"
+                            Layout.column: 0
+                            Layout.row: 0
+                            Layout.fillWidth: narrowLayout
+                            Layout.preferredWidth: narrowLayout ? playerCoverInfo.width : coverSize
+                            Layout.preferredHeight: coverSize
                             Rectangle {
-                                objectName: "bookProgressLine"
-                                Layout.fillWidth: true
-                                height: theme.thinBorderWidth
-                                color: theme.surface
-                                visible: backend.currentBook && backend.currentBook.totalDurationMs > 0
-
-                                Rectangle {
-                                    width: parent.width * Math.max(0, Math.min(1,
-                                        backend.currentBook && backend.currentBook.totalDurationMs > 0
-                                            ? backend.player.bookPosition / backend.currentBook.totalDurationMs : 0))
-                                    height: parent.height
+                                width: coverSize
+                                height: coverSize
+                                anchors.centerIn: parent
+                                color: win.coverVariant(backend.currentBook ? backend.currentBook.title : "")
+                                radius: theme.largeRadius
+                                clip: true
+                                Image {
+                                    anchors.fill: parent
+                                    source: backend.currentBook && backend.currentBook.coverPath
+                                            ? "file://" + backend.currentBook.coverPath : ""
+                                    fillMode: theme.coverArtMode === "fit"
+                                              ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                                    visible: backend.currentBook && backend.currentBook.coverPath !== ""
+                                }
+                                Label {
+                                    anchors.centerIn: parent
+                                    text: backend.currentBook ? backend.currentBook.title.charAt(0).toUpperCase() : ""
                                     color: theme.accent
+                                    font.pixelSize: Math.min(86, coverSize * 0.32)
+                                    font.weight: Font.DemiBold
+                                    visible: !backend.currentBook || !backend.currentBook.coverPath
+                                             || backend.currentBook.coverPath === ""
                                 }
                             }
                         }
 
-                        AudiobookControls {
-                            id: audiobookControls
+                        ColumnLayout {
+                            id: playerBookInfo
+                            objectName: "playerBookInfo"
+                            Layout.column: narrowLayout ? 0 : 1
+                            Layout.row: narrowLayout ? 1 : 0
                             Layout.fillWidth: true
-                            compactLayout: win.compactLayout
-                            onBookmarkRequested: win.openBookmarkDialog()
+                            Layout.minimumWidth: 0
+                            Layout.alignment: Qt.AlignVCenter
+                            spacing: theme.spaceSM + theme.spaceXS / 2
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: backend.currentBook ? backend.currentBook.title : ""
+                                font.family: theme.displayFontFamily
+                                font.pixelSize: narrowLayout ? 24 : 32
+                                font.weight: Font.DemiBold
+                                color: theme.foreground
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: 3
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: backend.currentBook ? backend.currentBook.author : ""
+                                font.pixelSize: theme.textSection - 1
+                                color: theme.muted
+                                visible: backend.currentBook && backend.currentBook.author !== ""
+                            }
+                            Rectangle {
+                                Layout.topMargin: 4
+                                Layout.bottomMargin: 2
+                                Layout.fillWidth: true
+                                height: 1
+                                color: theme.border
+                            }
+                            Label {
+                                objectName: "currentChapterTitle"
+                                Layout.fillWidth: true
+                                text: backend.player.currentChapterTitle
+                                font.pixelSize: theme.textBody
+                                font.weight: Font.Medium
+                                color: theme.foreground
+                                elide: Text.ElideRight
+                                visible: backend.currentBook
+                                    && !backend.currentBook.usesPartNumbering
+                                    && backend.player.currentChapterTitle.trim() !== ""
+                                    && backend.player.currentChapterTitle.trim().toLowerCase()
+                                       !== backend.currentBook.title.trim().toLowerCase()
+                            }
+                            Label {
+                                objectName: "chapterPositionLabel"
+                                Layout.fillWidth: true
+                                text: {
+                                    if (!backend.currentBook)
+                                        return ""
+                                    const label = backend.currentBook.usesPartNumbering
+                                        ? qsTr("Part %1 of %2") : qsTr("Chapter %1 of %2")
+                                    return label.arg(backend.player.currentChapter + 1)
+                                                .arg(backend.currentBook.chapterCount)
+                                }
+                                font.pixelSize: theme.textSmall
+                                color: theme.muted
+                            }
+                            ColumnLayout {
+                                objectName: "bookProgressSummary"
+                                Layout.fillWidth: true
+                                spacing: theme.spaceSM
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: backend.currentBook
+                                        ? qsTr("%1% listened  ·  %2 left at %3")
+                                          .arg(Math.round(100 * backend.player.bookPosition
+                                                / Math.max(1, backend.currentBook.totalDurationMs)))
+                                          .arg(backend.formatDuration(win.remainingAtSpeed(
+                                                backend.currentBook.totalDurationMs,
+                                                backend.player.bookPosition,
+                                                backend.player.speed)))
+                                          .arg(backend.formatSpeed(backend.player.speed))
+                                        : ""
+                                    font.pixelSize: theme.textSmall
+                                    color: theme.muted
+                                    wrapMode: Text.WordWrap
+                                }
+                                Rectangle {
+                                    objectName: "bookProgressLine"
+                                    Layout.fillWidth: true
+                                    height: 4
+                                    color: theme.border
+                                    radius: 2
+                                    visible: backend.currentBook
+                                             && backend.currentBook.totalDurationMs > 0
+                                    Rectangle {
+                                        width: parent.width * Math.max(0, Math.min(1,
+                                            backend.currentBook && backend.currentBook.totalDurationMs > 0
+                                              ? backend.player.bookPosition
+                                                / backend.currentBook.totalDurationMs : 0))
+                                        height: parent.height
+                                        color: theme.accent
+                                        radius: 2
+                                    }
+                                }
+                            }
+                            AudiobookControls {
+                                id: audiobookControls
+                                Layout.fillWidth: true
+                                compactLayout: win.compactLayout
+                                onBookmarkRequested: win.openBookmarkDialog()
+                            }
+                        }
+
+                        ColumnLayout {
+                            id: playerChapterSidebar
+                            objectName: "playerChapterSidebar"
+                            Layout.column: 2
+                            Layout.row: 0
+                            Layout.fillHeight: true
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 190
+                            Layout.preferredWidth: 230
+                            spacing: theme.spaceMD
+                            visible: wideChapterSidebar && chapterSidebarExpanded
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: backend.currentBook && backend.currentBook.usesPartNumbering
+                                        ? qsTr("Parts") : qsTr("Chapters")
+                                    font.pixelSize: theme.textBody
+                                    font.weight: Font.DemiBold
+                                    color: theme.foreground
+                                    elide: Text.ElideRight
+                                }
+                                Label {
+                                    text: backend.currentBook ? String(backend.currentBook.chapterCount) : ""
+                                    font.pixelSize: theme.textSmall
+                                    color: theme.muted
+                                }
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                color: theme.surface
+                                border.color: theme.border
+                                border.width: 1
+                                radius: theme.largeRadius
+                                clip: true
+
+                                ListView {
+                                    id: playerChapterList
+                                    objectName: "playerChapterList"
+                                    anchors.fill: parent
+                                    anchors.margins: theme.spaceSM
+                                    clip: true
+                                    spacing: theme.spaceXS
+                                    model: backend.currentBook ? backend.currentBook.chapterCount : 0
+                                    currentIndex: backend.player.currentChapter
+                                    delegate: Button {
+                                        required property int index
+                                        width: playerChapterList.width
+                                        height: 54
+                                        Accessible.name: backend.currentBook
+                                            ? backend.currentBook.chapterTitle(index) : ""
+                                        onClicked: {
+                                            backend.player.goToChapter(index)
+                                            backend.player.play()
+                                        }
+                                        contentItem: RowLayout {
+                                            spacing: theme.spaceSM
+                                            Label {
+                                                text: String(index + 1).padStart(2, "0")
+                                                color: index === backend.player.currentChapter
+                                                    ? theme.accent : theme.muted
+                                                font.pixelSize: theme.textSmall
+                                                Layout.preferredWidth: 24
+                                            }
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: {
+                                                    if (!backend.currentBook)
+                                                        return ""
+                                                    return backend.currentBook.usesPartNumbering
+                                                        ? qsTr("Part %1").arg(index + 1)
+                                                        : backend.currentBook.chapterTitle(index)
+                                                }
+                                                color: theme.foreground
+                                                font.pixelSize: theme.textSmall
+                                                font.weight: index === backend.player.currentChapter
+                                                    ? Font.DemiBold : Font.Normal
+                                                elide: Text.ElideRight
+                                            }
+                                            Rectangle {
+                                                Layout.preferredWidth: 6
+                                                Layout.preferredHeight: 6
+                                                radius: width / 2
+                                                color: theme.accent
+                                                visible: index === backend.player.currentChapter
+                                            }
+                                        }
+                                        background: Rectangle {
+                                            color: parent.down ? theme.border
+                                                : parent.hovered ? theme.background
+                                                : index === backend.player.currentChapter
+                                                    ? Qt.rgba(theme.accent.r, theme.accent.g,
+                                                        theme.accent.b, 0.1)
+                                                    : "transparent"
+                                            border.color: parent.activeFocus ? theme.accent : "transparent"
+                                            border.width: parent.activeFocus ? 2 : 0
+                                            radius: theme.smallRadius
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-
-                Item {
-                    Layout.fillHeight: true
-                }
-
-                }
             }
-
         }
 
-        // Chapters and parts share this list, but hour-split books are
-        // explicitly presented as parts rather than named chapters.
         ColumnLayout {
             id: chaptersView
             objectName: "chaptersView"
-            anchors.fill: parent
-            anchors.margins: win.contentMargin
-            spacing: theme.space16
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(parent.width - 2 * pageMargin, theme.contentMaxWidth)
+            spacing: theme.spaceMD
             visible: backend.view === "chapters" && backend.currentBook
 
             RowLayout {
                 objectName: "chaptersHeader"
                 Layout.fillWidth: true
-                spacing: theme.space8
-
-                NeoButton {
+                QuietButton {
                     objectName: "chaptersBackButton"
                     buttonVariant: "toolbar"
                     iconType: "back"
@@ -1122,65 +1118,79 @@ ApplicationWindow {
                     Accessible.name: qsTr("Back to Player")
                     onClicked: backend.setView("player")
                 }
-
-                Item { Layout.fillWidth: true }
-
-                Label {
-                    text: qsTr("Chapters")
-                    font.family: theme.displayFontFamily
-                    font.pixelSize: 20
-                    font.bold: true
-                    color: theme.text
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: theme.spaceXS
+                    Label {
+                        text: backend.currentBook && backend.currentBook.usesPartNumbering
+                              ? qsTr("Parts") : qsTr("Chapters")
+                        font.family: theme.displayFontFamily
+                        font.pixelSize: theme.textTitle
+                        font.weight: Font.DemiBold
+                        color: theme.foreground
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: backend.currentBook ? backend.currentBook.title : ""
+                        font.pixelSize: theme.textSmall
+                        color: theme.muted
+                        elide: Text.ElideRight
+                    }
                 }
-
-                Item { Layout.fillWidth: true }
+                QuietButton {
+                    objectName: "chaptersSettingsButton"
+                    buttonVariant: "square"
+                    iconType: "settings"
+                    Accessible.name: qsTr("Settings")
+                    onClicked: win.openSettings()
+                }
             }
-
             RowLayout {
                 Layout.fillWidth: true
-                Layout.alignment: Qt.AlignHCenter
-                spacing: theme.space16
-
-                NeoButton {
+                spacing: theme.spaceSM
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Choose a chapter to jump straight in.")
+                    color: theme.muted
+                    font.pixelSize: theme.textSmall
+                    wrapMode: Text.WordWrap
+                }
+                QuietButton {
                     objectName: "previousPartButton"
                     buttonVariant: "square"
                     iconType: "previous"
                     Accessible.name: backend.currentBook && backend.currentBook.usesPartNumbering
                                      ? qsTr("Previous part") : qsTr("Previous chapter")
-                    ToolTip.visible: hovered || activeFocus
-                    ToolTip.text: Accessible.name
                     onClicked: backend.player.previousChapter()
                 }
-
-                NeoButton {
+                QuietButton {
                     objectName: "nextPartButton"
                     buttonVariant: "square"
                     iconType: "next"
                     Accessible.name: backend.currentBook && backend.currentBook.usesPartNumbering
                                      ? qsTr("Next part") : qsTr("Next chapter")
-                    ToolTip.visible: hovered || activeFocus
-                    ToolTip.text: Accessible.name
                     onClicked: backend.player.nextChapter()
                 }
             }
-
             RowLayout {
                 Layout.fillWidth: true
-                spacing: theme.space8
-
-                Item { Layout.fillWidth: true }
-
-                NeoButton {
-                    objectName: "chapterLengthButton"
+                spacing: theme.spaceXS
+                Label {
+                    text: qsTr("Show times as")
+                    color: theme.muted
+                    font.pixelSize: theme.textSmall
+                    Layout.fillWidth: true
+                }
+                QuietButton {
+                    objectName: "settingsChapterLengthButton"
                     buttonVariant: "text"
                     tabStyle: true
                     text: qsTr("Length")
                     highlighted: win.chapterTimeMode === "length"
                     onClicked: win.saveChapterTimeMode("length")
                 }
-
-                NeoButton {
-                    objectName: "chapterPositionButton"
+                QuietButton {
+                    objectName: "settingsChapterPositionButton"
                     buttonVariant: "text"
                     tabStyle: true
                     text: qsTr("Position")
@@ -1188,26 +1198,19 @@ ApplicationWindow {
                     onClicked: win.saveChapterTimeMode("position")
                 }
             }
-
             ListView {
                 id: chaptersListView
                 objectName: "chaptersListView"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                spacing: theme.space8
+                spacing: theme.spaceXS
                 model: backend.currentBook ? backend.currentBook.chapterCount : 0
-
                 function scrollToCurrentChapter() {
                     if (count > 0)
                         positionViewAtIndex(Math.max(0, backend.player.currentChapter), ListView.Center)
                 }
-
-                onVisibleChanged: {
-                    if (visible)
-                        Qt.callLater(scrollToCurrentChapter)
-                }
-
+                onVisibleChanged: if (visible) Qt.callLater(scrollToCurrentChapter)
                 Connections {
                     target: backend.player
                     function onCurrentChapterChanged() {
@@ -1215,109 +1218,94 @@ ApplicationWindow {
                             Qt.callLater(chaptersListView.scrollToCurrentChapter)
                     }
                 }
-
-                delegate: Item {
+                delegate: Button {
                     id: chapterRow
                     width: ListView.view.width
-                    height: 56
+                    height: 62
                     readonly property bool isCurrent: index === backend.player.currentChapter
-                    readonly property bool wasPlayed: index < backend.player.currentChapter
-                    readonly property color rowTextColor: isCurrent ? theme.accentForeground
-                                                                  : wasPlayed ? theme.textMuted : theme.text
-
-                    Rectangle {
+                    required property int index
+                    Accessible.name: backend.currentBook
+                        ? backend.currentBook.chapterTitle(index) : ""
+                    Accessible.description: backend.currentBook
+                        ? backend.formatDuration(backend.currentBook.chapterDurationMs(index)) : ""
+                    onClicked: {
+                        backend.player.goToChapter(index)
+                        backend.player.play()
+                        backend.setView("player")
+                    }
+                    contentItem: RowLayout {
                         anchors.fill: parent
-                        color: chapterRow.isCurrent ? theme.accent : theme.surface
-                        border.color: chapterRow.isCurrent ? theme.accent : theme.border
-                        border.width: theme.thinBorderWidth
+                        anchors.leftMargin: theme.spaceMD
+                        anchors.rightMargin: theme.spaceMD
+                        spacing: theme.spaceMD
+                        Label {
+                            text: String(index + 1).padStart(2, "0")
+                            font.pixelSize: theme.textSmall
+                            font.weight: Font.DemiBold
+                            color: chapterRow.isCurrent ? theme.accent : theme.muted
+                            Layout.preferredWidth: 30
+                        }
+                        Label {
+                            objectName: "chapterRowTitle"
+                            Layout.fillWidth: true
+                            text: {
+                                if (!backend.currentBook)
+                                    return ""
+                                return backend.currentBook.usesPartNumbering
+                                    ? qsTr("Part %1").arg(index + 1)
+                                    : backend.currentBook.chapterTitle(index)
+                            }
+                            font.pixelSize: theme.textBody
+                            font.weight: chapterRow.isCurrent ? Font.DemiBold : Font.Normal
+                            color: theme.foreground
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            objectName: "chapterRowTime"
+                            text: backend.currentBook
+                                  ? backend.formatDuration(win.chapterTimeMode === "position"
+                                      ? backend.currentBook.chapterStartMs(index)
+                                      : backend.currentBook.chapterDurationMs(index))
+                                  : ""
+                            font.pixelSize: theme.textSmall
+                            color: theme.muted
+                        }
+                        PlayerControlIcon {
+                            iconType: chapterRow.isCurrent ? "play" : "check"
+                            iconColor: theme.accent
+                            visible: chapterRow.isCurrent || index < backend.player.currentChapter
+                            Layout.preferredWidth: 18
+                            Layout.preferredHeight: 18
+                        }
+                    }
+                    background: Rectangle {
+                        color: chapterRow.down ? theme.border
+                            : chapterRow.hovered ? theme.surface
+                            : chapterRow.isCurrent
+                                ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.1)
+                                : "transparent"
+                        border.color: chapterRow.activeFocus ? theme.accent : "transparent"
+                        border.width: chapterRow.activeFocus ? 2 : 0
                         radius: theme.smallRadius
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: theme.space16
-                            anchors.rightMargin: theme.space16
-                            spacing: theme.space8
-
-                            Label {
-                                text: (index + 1) + "."
-                                font.family: theme.monoFontFamily
-                                font.pixelSize: 12
-                                color: chapterRow.rowTextColor
-                                Layout.preferredWidth: 32
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-
-                            Label {
-                                objectName: "chapterRowTitle"
-                                text: {
-                                    if (!backend.currentBook)
-                                        return ""
-                                    return backend.currentBook.usesPartNumbering
-                                        ? qsTr("Part %1").arg(index + 1)
-                                        : backend.currentBook.chapterTitle(index)
-                                }
-                                font.family: theme.uiFontFamily
-                                font.pixelSize: 13
-                                color: chapterRow.rowTextColor
-                                Layout.fillWidth: true
-                                elide: Text.ElideRight
-                                verticalAlignment: Text.AlignVCenter
-                            }
-
-                            Label {
-                                objectName: "chapterRowTime"
-                                text: backend.currentBook
-                                      ? backend.formatDuration(win.chapterTimeMode === "position"
-                                          ? backend.currentBook.chapterStartMs(index)
-                                          : backend.currentBook.chapterDurationMs(index))
-                                      : ""
-                                font.family: theme.monoFontFamily
-                                font.pixelSize: 11
-                                color: chapterRow.rowTextColor
-                                verticalAlignment: Text.AlignVCenter
-                            }
-
-                            PlayerControlIcon {
-                                iconType: chapterRow.wasPlayed ? "check" : "play"
-                                iconColor: chapterRow.rowTextColor
-                                visible: chapterRow.wasPlayed
-                                         || (chapterRow.isCurrent && backend.player.playing)
-                                Layout.preferredWidth: 20
-                                Layout.preferredHeight: 20
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            z: 1
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                backend.player.goToChapter(index)
-                                backend.player.play()
-                                backend.setView("player")
-                            }
-                        }
                     }
                 }
             }
         }
 
-        // Bookmarks
         ColumnLayout {
             id: bookmarksView
             objectName: "bookmarksView"
-            anchors.fill: parent
-            anchors.margins: win.contentMargin
-            spacing: theme.space16
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(parent.width - 2 * pageMargin, theme.contentMaxWidth)
+            spacing: theme.spaceLG
             visible: backend.view === "bookmarks" && backend.currentBook
 
             RowLayout {
                 objectName: "bookmarksHeader"
                 Layout.fillWidth: true
-                spacing: theme.space8
-
-                NeoButton {
+                QuietButton {
                     objectName: "bookmarksBackButton"
                     buttonVariant: "toolbar"
                     iconType: "back"
@@ -1325,149 +1313,142 @@ ApplicationWindow {
                     Accessible.name: qsTr("Back to Player")
                     onClicked: backend.setView("player")
                 }
-
-                Item { Layout.fillWidth: true }
-
-                Label {
-                    text: qsTr("Bookmarks")
-                    font.family: theme.displayFontFamily
-                    font.pixelSize: 20
-                    font.bold: true
-                    color: theme.text
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: theme.spaceXS
+                    Label {
+                        text: qsTr("Bookmarks")
+                        font.family: theme.displayFontFamily
+                        font.pixelSize: theme.textTitle
+                        font.weight: Font.DemiBold
+                        color: theme.foreground
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: backend.currentBook ? backend.currentBook.title : ""
+                        color: theme.muted
+                        font.pixelSize: theme.textSmall
+                        elide: Text.ElideRight
+                    }
                 }
-
-                Item { Layout.fillWidth: true }
+                QuietButton {
+                    objectName: "bookmarksSettingsButton"
+                    buttonVariant: "square"
+                    iconType: "settings"
+                    Accessible.name: qsTr("Settings")
+                    onClicked: win.openSettings()
+                }
             }
-
             RowLayout {
                 Layout.fillWidth: true
-                Item { Layout.fillWidth: true }
-                NeoButton {
+                Label {
+                    Layout.fillWidth: true
+                    text: backend.bookmarkModel.count === 1
+                        ? qsTr("1 saved moment")
+                        : qsTr("%1 saved moments").arg(backend.bookmarkModel.count)
+                    color: theme.muted
+                    font.pixelSize: theme.textSmall
+                }
+                QuietButton {
                     objectName: "addBookmarkButton"
                     buttonVariant: "primary"
+                    iconType: "bookmark"
                     text: qsTr("Add bookmark")
-                    Accessible.name: qsTr("Add bookmark")
                     onClicked: win.openBookmarkDialog()
                 }
             }
-
             Item {
                 objectName: "bookmarksEmptyState"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 visible: backend.bookmarkModel.count === 0
-
                 ColumnLayout {
                     anchors.centerIn: parent
-                    width: Math.min(parent.width, 360)
-                    spacing: theme.space8
-
+                    width: Math.min(parent.width, 340)
+                    spacing: theme.spaceSM
                     Label {
                         Layout.fillWidth: true
-                        text: qsTr("No bookmarks yet")
+                        text: qsTr("Keep your place")
                         font.family: theme.displayFontFamily
-                        font.pixelSize: 20
-                        font.bold: true
-                        color: theme.text
+                        font.pixelSize: theme.textTitle
+                        font.weight: Font.DemiBold
+                        color: theme.foreground
                         horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
                     }
-
                     Label {
                         Layout.fillWidth: true
-                        text: qsTr("Press B to add one at the current time.")
-                        font.family: theme.uiFontFamily
-                        font.pixelSize: 13
-                        color: theme.textMuted
-                        wrapMode: Text.WordWrap
+                        text: qsTr("Your saved moments will appear here.")
+                        font.pixelSize: theme.textBody
+                        color: theme.muted
                         horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
                     }
                 }
             }
-
             ListView {
                 id: bookmarksListView
                 objectName: "bookmarksListView"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                spacing: theme.space8
+                spacing: theme.spaceSM
                 model: backend.bookmarkModel
                 visible: backend.bookmarkModel.count > 0
-
                 delegate: Item {
                     id: bookmarkRow
                     width: ListView.view.width
                     visible: index !== win.pendingBookmarkIndex
-                    height: visible ? 84 : 0
+                    height: visible ? 80 : 0
+                    property bool hovered: false
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: label || qsTr("Saved listening position")
+                    Accessible.description: backend.formatDuration(position)
+                    Keys.onReturnPressed: backend.goToBookmark(index)
+                    Keys.onEnterPressed: backend.goToBookmark(index)
                     required property int index
                     required property string label
                     required property int chapter
                     required property double position
                     required property double createdAt
-
                     Rectangle {
                         anchors.fill: parent
-                        color: theme.surface
-                        border.color: theme.border
-                        border.width: theme.thinBorderWidth
+                        color: bookmarkRow.hovered ? theme.background : theme.surface
+                        border.color: bookmarkRow.activeFocus ? theme.accent : theme.border
+                        border.width: bookmarkRow.activeFocus ? 2 : 1
                         radius: theme.smallRadius
                     }
-
                     RowLayout {
-                        z: 1
                         anchors.fill: parent
-                        anchors.leftMargin: theme.space16
-                        anchors.rightMargin: theme.space8
-                        spacing: theme.space8
-
+                        anchors.leftMargin: theme.spaceMD
+                        anchors.rightMargin: theme.spaceSM
+                        spacing: theme.spaceMD
                         ColumnLayout {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            spacing: theme.space4
-
+                            spacing: theme.spaceXS
                             Label {
+                                Layout.fillWidth: true
                                 text: backend.currentBook
-                                      ? qsTr("%1 · %2")
-                                        .arg(backend.currentBook.usesPartNumbering
-                                             ? qsTr("Part %1").arg(bookmarkRow.chapter + 1)
-                                             : qsTr("Chapter %1").arg(bookmarkRow.chapter + 1))
-                                        .arg(backend.formatDuration(bookmarkRow.position))
-                                      : backend.formatDuration(bookmarkRow.position)
-                                font.family: theme.monoFontFamily
-                                font.pixelSize: 11
-                                font.bold: true
-                                color: theme.text
-                                Layout.fillWidth: true
+                                    ? qsTr("%1 · %2")
+                                      .arg(backend.currentBook.usesPartNumbering
+                                           ? qsTr("Part %1").arg(bookmarkRow.chapter + 1)
+                                           : qsTr("Chapter %1").arg(bookmarkRow.chapter + 1))
+                                      .arg(backend.formatDuration(bookmarkRow.position))
+                                    : backend.formatDuration(bookmarkRow.position)
+                                font.pixelSize: theme.textSmall
+                                font.weight: Font.DemiBold
+                                color: theme.foreground
                                 elide: Text.ElideRight
-                                verticalAlignment: Text.AlignVCenter
                             }
-
                             Label {
-                                text: bookmarkRow.label
-                                visible: bookmarkRow.label.trim() !== ""
-                                font.family: theme.uiFontFamily
-                                font.pixelSize: 12
-                                color: theme.text
                                 Layout.fillWidth: true
+                                text: bookmarkRow.label || qsTr("Saved listening position")
+                                font.pixelSize: theme.textSmall
+                                color: theme.muted
                                 elide: Text.ElideRight
-                                verticalAlignment: Text.AlignVCenter
-                            }
-
-                            Label {
-                                objectName: "bookmarkDateLabel"
-                                text: bookmarkRow.createdAt > 0
-                                      ? new Date(bookmarkRow.createdAt).toLocaleDateString(Qt.locale())
-                                      : ""
-                                font.family: theme.monoFontFamily
-                                font.pixelSize: 10
-                                color: theme.textMuted
-                                verticalAlignment: Text.AlignVCenter
                             }
                         }
-
-                        NeoButton {
+                        QuietButton {
                             objectName: "removeBookmarkButton"
                             buttonVariant: "square"
                             iconType: "close"
@@ -1475,738 +1456,660 @@ ApplicationWindow {
                             onClicked: win.requestBookmarkRemoval(bookmarkRow.index)
                         }
                     }
-
                     MouseArea {
                         anchors.fill: parent
                         z: 0
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: backend.goToBookmark(bookmarkRow.index)
+                        onEntered: bookmarkRow.hovered = true
+                        onExited: bookmarkRow.hovered = false
+                        onClicked: {
+                            bookmarkRow.forceActiveFocus()
+                            backend.goToBookmark(bookmarkRow.index)
+                        }
                     }
                 }
             }
         }
 
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: theme.space16
-            width: Math.min(parent.width - theme.space32, 420)
-            height: 56
-            color: theme.surface
-            border.color: theme.border
-            border.width: theme.borderWidth
-            radius: theme.radius
-            visible: win.pendingBookmarkIndex >= 0
-            z: 310
+        ColumnLayout {
+            id: settingsView
+            objectName: "settingsView"
+            anchors.fill: parent
+            anchors.margins: pageMargin
+            spacing: theme.spaceLG
+            visible: backend.view === "settings"
 
             RowLayout {
-                anchors.fill: parent
-                anchors.margins: theme.space8
-                spacing: theme.space8
-
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Bookmark removed")
-                    color: theme.text
-                    font.family: theme.uiFontFamily
-                    font.pixelSize: 12
-                    elide: Text.ElideRight
+                Layout.fillWidth: true
+                QuietButton {
+                    objectName: "settingsBackButton"
+                    buttonVariant: "toolbar"
+                    iconType: "back"
+                    Accessible.name: qsTr("Back")
+                    onClicked: win.closeSettings()
                 }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: theme.spaceXS
+                    Label {
+                        text: qsTr("Preferences")
+                        font.family: theme.displayFontFamily
+                        font.pixelSize: theme.textTitle
+                        font.weight: Font.DemiBold
+                        color: theme.foreground
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        text: qsTr("Make Earworm feel like yours.")
+                        font.pixelSize: theme.textSmall
+                        color: theme.muted
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                    }
+                }
+            }
 
-                NeoButton {
-                    objectName: "bookmarkUndoButton"
-                    buttonVariant: "text"
-                    text: qsTr("Undo")
-                    onClicked: win.undoBookmarkRemoval()
+            ScrollView {
+                id: settingsScroll
+                objectName: "settingsScroll"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                contentWidth: availableWidth
+                clip: true
+                Item {
+                    width: settingsScroll.availableWidth
+                    implicitHeight: settingsContent.implicitHeight
+
+                    ColumnLayout {
+                        id: settingsContent
+                        width: Math.min(parent.width, theme.contentMaxWidth)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: theme.spaceLG
+
+                        Label {
+                            text: qsTr("Appearance")
+                            font.pixelSize: theme.textSection
+                            font.weight: Font.DemiBold
+                            color: theme.foreground
+                            Layout.fillWidth: true
+                            topPadding: theme.spaceSM
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: themeCard.implicitHeight + theme.spaceLG * 2
+                            color: theme.surface
+                            border.color: theme.border
+                            border.width: 1
+                            radius: theme.largeRadius
+
+                            ColumnLayout {
+                                id: themeCard
+                                anchors.fill: parent
+                                anchors.margins: theme.spaceLG
+                                spacing: theme.spaceMD
+
+                                Label {
+                                    text: qsTr("Theme")
+                                    font.pixelSize: theme.textBody
+                                    font.weight: Font.DemiBold
+                                    color: theme.foreground
+                                }
+                                Label {
+                                    text: qsTr("Choose a look, or follow your system setting.")
+                                    font.pixelSize: theme.textSmall
+                                    color: theme.muted
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: theme.spaceSM
+                                    Repeater {
+                                        model: [
+                                            { id: "light", label: qsTr("Light") },
+                                            { id: "dark", label: qsTr("Dark") },
+                                            { id: "system", label: qsTr("System") }
+                                        ]
+                                        delegate: QuietButton {
+                                            required property var modelData
+                                            objectName: "themeMode_" + modelData.id
+                                            Layout.fillWidth: true
+                                            text: modelData.label
+                                            highlighted: theme.themeMode === modelData.id
+                                            Accessible.role: Accessible.RadioButton
+                                            Accessible.name: modelData.label
+                                            Accessible.checkable: true
+                                            Accessible.checked: highlighted
+                                            onClicked: win.saveThemeMode(modelData.id)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: accentCard.implicitHeight + theme.spaceLG * 2
+                            color: theme.surface
+                            border.color: theme.border
+                            border.width: 1
+                            radius: theme.largeRadius
+
+                            ColumnLayout {
+                                id: accentCard
+                                anchors.fill: parent
+                                anchors.margins: theme.spaceLG
+                                spacing: theme.spaceMD
+
+                                Label {
+                                    text: qsTr("Accent")
+                                    font.pixelSize: theme.textBody
+                                    font.weight: Font.DemiBold
+                                    color: theme.foreground
+                                }
+                                Label {
+                                    text: qsTr("A small palette chosen to keep controls easy to read.")
+                                    font.pixelSize: theme.textSmall
+                                    color: theme.muted
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: narrowLayout ? 2 : 4
+                                    rowSpacing: theme.spaceSM
+                                    columnSpacing: theme.spaceSM
+                                    Repeater {
+                                        model: theme.accentOptions
+                                        delegate: Button {
+                                            required property var modelData
+                                            readonly property string presetLabel:
+                                                modelData.id === "terracotta" ? qsTr("Terracotta")
+                                                : modelData.id === "ocean" ? qsTr("Ocean")
+                                                : modelData.id === "sage" ? qsTr("Sage") : qsTr("Plum")
+                                            objectName: "accentPreset_" + modelData.id
+                                            Layout.fillWidth: true
+                                            implicitHeight: 48
+                                            Accessible.role: Accessible.RadioButton
+                                            Accessible.name: presetLabel
+                                            Accessible.checkable: true
+                                            Accessible.checked: theme.accentPreset === modelData.id
+                                            onClicked: win.saveAccentPreset(modelData.id)
+                                            contentItem: RowLayout {
+                                                spacing: theme.spaceSM
+                                                Rectangle {
+                                                    Layout.preferredWidth: 16
+                                                    Layout.preferredHeight: 16
+                                                    radius: width / 2
+                                                    color: modelData.color
+                                                }
+                                                Label {
+                                                    Layout.fillWidth: true
+                                                    text: presetLabel
+                                                    color: theme.foreground
+                                                    font.pixelSize: theme.textSmall
+                                                    elide: Text.ElideRight
+                                                }
+                                                Label {
+                                                    text: theme.accentPreset === modelData.id ? "✓" : ""
+                                                    color: theme.foreground
+                                                    font.pixelSize: theme.textBody
+                                                }
+                                            }
+                                            background: Rectangle {
+                                                color: !parent.enabled ? theme.background
+                                                    : parent.down ? theme.border
+                                                    : parent.hovered ? theme.background : theme.surface
+                                                border.color: parent.activeFocus ? theme.accent
+                                                    : theme.accentPreset === modelData.id
+                                                        ? modelData.color : theme.border
+                                                border.width: theme.accentPreset === modelData.id
+                                                    || parent.activeFocus ? 2 : 1
+                                                radius: theme.smallRadius
+                                            }
+                                        }
+                                    }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: theme.spaceLG
+                                    visible: theme.omarchyAvailable
+                                    Switch {
+                                        id: followOmarchyAccent
+                                        objectName: "followOmarchyAccent"
+                                        text: qsTr("Follow Omarchy accent")
+                                        checked: theme.followOmarchyAccent
+                                        font.pixelSize: theme.textSmall
+                                        Layout.fillWidth: true
+                                        onToggled: win.saveFollowOmarchyAccent(checked)
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: qsTr("Uses the accent from your active Omarchy theme.")
+                                        font.pixelSize: theme.textSmall
+                                        color: theme.muted
+                                        wrapMode: Text.WordWrap
+                                        visible: !narrowLayout
+                                    }
+                                }
+                            }
+                        }
+
+                        Label {
+                            text: qsTr("Listening")
+                            font.pixelSize: theme.textSection
+                            font.weight: Font.DemiBold
+                            color: theme.foreground
+                            Layout.fillWidth: true
+                            topPadding: theme.spaceSM
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: listeningCard.implicitHeight + theme.spaceLG * 2
+                            color: theme.surface
+                            border.color: theme.border
+                            border.width: 1
+                            radius: theme.largeRadius
+
+                            ColumnLayout {
+                                id: listeningCard
+                                anchors.fill: parent
+                                anchors.margins: theme.spaceLG
+                                spacing: theme.spaceLG
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: theme.spaceSM
+                                    Label {
+                                        text: qsTr("Cover artwork")
+                                        font.pixelSize: theme.textBody
+                                        font.weight: Font.DemiBold
+                                        color: theme.foreground
+                                    }
+                                    Label {
+                                        text: qsTr("Choose how artwork is framed.")
+                                        font.pixelSize: theme.textSmall
+                                        color: theme.muted
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: theme.spaceSM
+                                        QuietButton {
+                                            objectName: "coverArtFillButton"
+                                            Layout.fillWidth: true
+                                            text: qsTr("Fill and crop")
+                                            highlighted: theme.coverArtMode === "fill"
+                                            Accessible.role: Accessible.RadioButton
+                                            Accessible.checked: highlighted
+                                            onClicked: win.saveCoverArtMode("fill")
+                                        }
+                                        QuietButton {
+                                            objectName: "coverArtFitButton"
+                                            Layout.fillWidth: true
+                                            text: qsTr("Fit whole image")
+                                            highlighted: theme.coverArtMode === "fit"
+                                            Accessible.role: Accessible.RadioButton
+                                            Accessible.checked: highlighted
+                                            onClicked: win.saveCoverArtMode("fit")
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 1
+                                    color: theme.border
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: theme.spaceSM
+                                    Label {
+                                        text: qsTr("Chapter times")
+                                        font.pixelSize: theme.textBody
+                                        font.weight: Font.DemiBold
+                                        color: theme.foreground
+                                    }
+                                    Label {
+                                        text: qsTr("Show each chapter’s duration or its start time.")
+                                        font.pixelSize: theme.textSmall
+                                        color: theme.muted
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: theme.spaceSM
+                                        QuietButton {
+                                            objectName: "chapterLengthButton"
+                                            Layout.fillWidth: true
+                                            text: qsTr("Duration")
+                                            highlighted: chapterTimeMode === "length"
+                                            Accessible.role: Accessible.RadioButton
+                                            Accessible.checked: highlighted
+                                            onClicked: win.saveChapterTimeMode("length")
+                                        }
+                                        QuietButton {
+                                            objectName: "chapterPositionButton"
+                                            Layout.fillWidth: true
+                                            text: qsTr("Start time")
+                                            highlighted: chapterTimeMode === "position"
+                                            Accessible.role: Accessible.RadioButton
+                                            Accessible.checked: highlighted
+                                            onClicked: win.saveChapterTimeMode("position")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: libraryCard.implicitHeight + theme.spaceLG * 2
+                            color: theme.surface
+                            border.color: theme.border
+                            border.width: 1
+                            radius: theme.largeRadius
+
+                            ColumnLayout {
+                                id: libraryCard
+                                anchors.fill: parent
+                                anchors.margins: theme.spaceLG
+                                spacing: theme.spaceMD
+                                Label {
+                                    text: qsTr("Library")
+                                    font.pixelSize: theme.textBody
+                                    font.weight: Font.DemiBold
+                                    color: theme.foreground
+                                }
+                                CheckBox {
+                                    id: showHiddenBooks
+                                    objectName: "showHiddenBooks"
+                                    Layout.fillWidth: true
+                                    text: qsTr("Show hidden books in Library")
+                                    checked: backend.library.showHidden
+                                    font.pixelSize: theme.textSmall
+                                    onToggled: backend.library.showHidden = checked
+                                }
+                                Label {
+                                    text: qsTr("Hidden books")
+                                    font.pixelSize: theme.textSmall
+                                    font.weight: Font.Medium
+                                    color: theme.muted
+                                }
+                                Item {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: Math.min(220, Math.max(54,
+                                        hiddenBooksList.contentHeight))
+                                    visible: backend.library.hiddenBooks.length > 0
+                                    ListView {
+                                        id: hiddenBooksList
+                                        objectName: "hiddenBooksList"
+                                        anchors.fill: parent
+                                        clip: true
+                                        model: backend.library.hiddenBooks
+                                        delegate: RowLayout {
+                                            required property var modelData
+                                            width: hiddenBooksList.width
+                                            height: 44
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: modelData.title
+                                                font.pixelSize: theme.textSmall
+                                                color: theme.foreground
+                                                elide: Text.ElideRight
+                                            }
+                                            QuietButton {
+                                                text: qsTr("Restore")
+                                                buttonVariant: "toolbar"
+                                                onClicked: backend.library.restoreBook(modelData.folder)
+                                            }
+                                        }
+                                    }
+                                }
+                                Label {
+                                    text: qsTr("No hidden books")
+                                    font.pixelSize: theme.textSmall
+                                    color: theme.muted
+                                    visible: backend.library.hiddenBooks.length === 0
+                                }
+                            }
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: settingsSaveError ? qsTr("Could not save this preference.") : ""
+                            font.pixelSize: theme.textSmall
+                            color: theme.accent
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: backend.library.error
+                            font.pixelSize: theme.textSmall
+                            color: theme.accent
+                            visible: backend.library.error !== ""
+                        }
+                    }
                 }
             }
         }
+    }
 
-        // Bookmark naming popup
-        Rectangle {
-            anchors.centerIn: parent
-            anchors.horizontalCenterOffset: theme.shadowOffset
-            anchors.verticalCenterOffset: theme.shadowOffset
-            width: bookmarkDialog.width
-            height: bookmarkDialog.height
-            color: neoPalette.ink
-            radius: theme.radius
-            visible: win.bookmarkVisible
-            z: 99
-            opacity: theme.shadowOffset > 0 ? 1 : 0
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 16
+        width: Math.min(parent.width - 32, 440)
+        height: 52
+        color: theme.foreground
+        radius: theme.largeRadius
+        visible: pendingBookmarkIndex >= 0
+        z: 300
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 16
+            anchors.rightMargin: 8
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Bookmark removed")
+                color: theme.surface
+                font.pixelSize: theme.textSmall
+            }
+            QuietButton {
+                objectName: "bookmarkUndoButton"
+                buttonVariant: "toolbar"
+                text: qsTr("Undo")
+                onClicked: win.undoBookmarkRemoval()
+            }
         }
+    }
 
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 16
+        width: Math.min(parent.width - 32, 440)
+        height: 52
+        color: theme.foreground
+        radius: theme.largeRadius
+        visible: lastHiddenFolder !== ""
+        z: 300
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 16
+            anchors.rightMargin: 8
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("%1 removed from library").arg(lastHiddenTitle)
+                color: theme.surface
+                font.pixelSize: theme.textSmall
+                elide: Text.ElideRight
+            }
+            QuietButton {
+                buttonVariant: "toolbar"
+                text: qsTr("Undo")
+                onClicked: win.undoHideBook()
+            }
+        }
+    }
+
+    Rectangle {
+        id: bookmarkOverlay
+        anchors.fill: parent
+        color: theme.scrim
+        visible: bookmarkVisible
+        z: 400
+        MouseArea { anchors.fill: parent }
         Rectangle {
             id: bookmarkDialog
             objectName: "bookmarkDialog"
             anchors.centerIn: parent
-            width: Math.min(parent.width - 40, 440)
+            width: Math.min(parent.width - 32, 420)
             height: bookmarkColumn.implicitHeight + 40
-            color: neoPalette.surface
-            radius: theme.radius
-            border.color: neoPalette.ink
-            border.width: theme.borderWidth
-            visible: win.bookmarkVisible
-            z: 100
-
+            color: theme.surface
+            radius: theme.largeRadius
             ColumnLayout {
                 id: bookmarkColumn
                 anchors.fill: parent
-                anchors.margins: 20
-                spacing: 12
-
+                anchors.margins: theme.spaceLG + theme.spaceXS
+                spacing: theme.spaceSM + theme.spaceXS / 2
                 Label {
-                    text: qsTr("New Bookmark")
-                    font.pixelSize: 18
-                    font.bold: true
-                    color: neoPalette.ink
+                    text: qsTr("Save this moment")
+                    font.pixelSize: theme.textTitle - 6
+                    font.weight: Font.DemiBold
+                    color: theme.foreground
                 }
-
                 Label {
-                    text: qsTr("Chapter %1 at %2")
-                            .arg(backend.player.currentChapter + 1)
-                            .arg(backend.formatDuration(backend.player.position))
-                    font.pixelSize: 13
-                    color: neoPalette.muted
+                    text: qsTr("Chapter %1 · %2").arg(backend.player.currentChapter + 1)
+                        .arg(backend.formatDuration(backend.player.position))
+                    font.pixelSize: theme.textSmall
+                    color: theme.muted
                 }
-
                 TextField {
                     id: bookmarkNameField
                     objectName: "bookmarkNameField"
                     Layout.fillWidth: true
                     maximumLength: 100
-                    placeholderText: qsTr("Optional note")
+                    placeholderText: qsTr("Add a note (optional)")
                     selectByMouse: true
-                    font.pixelSize: 14
-                    color: neoPalette.ink
-                    Material.roundedScale: theme.smallRadius
-                    background: Rectangle {
-                        color: neoPalette.surface
-                        radius: theme.smallRadius
-                        border.color: neoPalette.ink
-                        border.width: theme.borderWidth
-                    }
                     onAccepted: win.saveBookmark()
+                    background: Rectangle {
+                        color: theme.background
+                        border.color: bookmarkNameField.activeFocus ? theme.accent : theme.border
+                        border.width: 1
+                        radius: theme.smallRadius
+                    }
                 }
-
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 8
-
                     Item { Layout.fillWidth: true }
-
-                    NeoButton {
+                    QuietButton {
                         objectName: "bookmarkCancelButton"
                         text: qsTr("Cancel")
-                        flat: true
-                        implicitHeight: 44
-                        font.pixelSize: 12
-                        Material.roundedScale: theme.smallRadius
                         onClicked: win.bookmarkVisible = false
                     }
-
-                    NeoButton {
+                    QuietButton {
                         objectName: "bookmarkSaveButton"
-                        text: qsTr("Save")
-                        flat: true
-                        implicitHeight: 44
-                        highlighted: true
-                        font.pixelSize: 12
-                        Material.roundedScale: theme.smallRadius
+                        buttonVariant: "primary"
+                        text: qsTr("Save bookmark")
                         onClicked: win.saveBookmark()
                     }
                 }
             }
         }
+    }
 
-        // App-local theme picker
+    Rectangle {
+        anchors.fill: parent
+        color: theme.scrim
+        visible: helpVisible
+        z: 500
+        MouseArea { anchors.fill: parent; onClicked: win.helpVisible = false }
         Rectangle {
             anchors.centerIn: parent
-            anchors.horizontalCenterOffset: theme.shadowOffset
-            anchors.verticalCenterOffset: theme.shadowOffset
-            width: themePicker.width
-            height: themePicker.height
-            color: neoPalette.ink
-            radius: theme.radius
-            visible: win.themePickerVisible
-            z: 109
-            opacity: theme.shadowOffset > 0 ? 1 : 0
-        }
-
-        Rectangle {
-            id: themePicker
-            objectName: "themePicker"
-            anchors.centerIn: parent
-            width: Math.min(parent.width - 32, 600)
-            height: Math.min(parent.height - 32, 640)
-            color: neoPalette.surface
-            radius: theme.radius
-            border.color: neoPalette.ink
-            border.width: theme.borderWidth
-            visible: win.themePickerVisible
-            z: 110
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: theme.space16
-                spacing: theme.space8
-
-                RowLayout {
-                    Layout.fillWidth: true
-
-                    Label {
-                        text: qsTr("Settings")
-                        font.family: theme.displayFontFamily
-                        font.pixelSize: 18
-                        font.bold: true
-                        font.capitalization: theme.uppercaseLabels ? Font.AllUppercase : Font.MixedCase
-                        color: theme.text
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    Label {
-                        text: theme.paletteName
-                        font.family: theme.uiFontFamily
-                        font.pixelSize: 12
-                        font.capitalization: theme.uppercaseLabels ? Font.AllUppercase : Font.MixedCase
-                        color: theme.textMuted
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 56
-                    color: theme.background
-                    radius: theme.radius
-                    border.color: neoPalette.ink
-                    border.width: theme.thinBorderWidth
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: theme.space8
-                        spacing: theme.space8
-
-                        Rectangle {
-                            Layout.preferredWidth: 40
-                            Layout.fillHeight: true
-                            color: theme.accent
-                            radius: theme.radius
-                            border.color: theme.foreground
-                            border.width: theme.thinBorderWidth
-                        }
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: theme.space4
-
-                            Label {
-                                text: theme.paletteName
-                                font.family: theme.displayFontFamily
-                                font.pixelSize: 13
-                                font.bold: true
-                                color: theme.foreground
-                            }
-
-                            Label {
-                                text: qsTr("Preview of the selected palette")
-                                font.family: theme.uiFontFamily
-                                font.pixelSize: 10
-                                color: theme.muted
-                            }
-                        }
-                    }
-                }
-
-                GridView {
-                    id: themeGrid
-                    objectName: "themeGrid"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 176
-                    cellWidth: Math.max(1, width / 3)
-                    cellHeight: 84
-                    model: theme.palettes
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-
-                    delegate: NeoButton {
-                        id: paletteButton
-                        objectName: "themePaletteButton_" + modelData.id
-                        property var paletteEntry: modelData
-                        buttonVariant: "text"
-                        width: themeGrid.cellWidth - 8
-                        height: themeGrid.cellHeight - theme.space8
-                        padding: theme.space8
-                        focusPolicy: Qt.StrongFocus
-                        Accessible.name: paletteEntry.name
-                        font.family: theme.uiFontFamily
-
-                        background: Rectangle {
-                            color: paletteButton.down || paletteButton.hovered
-                                  ? theme.interactionBackground : paletteEntry.surface
-                            radius: theme.radius
-                            border.color: paletteButton.visualFocus || paletteEntry.id === theme.paletteId
-                                          ? paletteEntry.accent : paletteEntry.foreground
-                            border.width: paletteButton.visualFocus ? theme.strongBorderWidth
-                                          : paletteEntry.id === theme.paletteId
-                                            ? theme.borderWidth : theme.thinBorderWidth
-                        }
-
-                        contentItem: Item {
-                            objectName: "themePaletteContent"
-                            implicitWidth: paletteContentColumn.implicitWidth
-                            implicitHeight: paletteContentColumn.implicitHeight
-
-                            Column {
-                                id: paletteContentColumn
-                                objectName: "themePaletteContentColumn"
-                                anchors.centerIn: parent
-                                width: parent.width
-                                spacing: theme.space4
-
-                                Row {
-                                    objectName: "themePaletteSwatches"
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    spacing: theme.space4
-
-                                    Repeater {
-                                        model: [paletteButton.paletteEntry.background,
-                                                paletteButton.paletteEntry.accent,
-                                                paletteButton.paletteEntry.foreground]
-
-                                        Rectangle {
-                                            width: 18
-                                            height: 9
-                                            radius: theme.radius
-                                            color: modelData
-                                            border.color: paletteButton.paletteEntry.foreground
-                                            border.width: theme.thinBorderWidth
-                                        }
-                                    }
-                                }
-
-                                Label {
-                                    objectName: "themePaletteName"
-                                    width: parent.width
-                                    text: paletteButton.paletteEntry.name
-                                    font.family: theme.uiFontFamily
-                                    font.pixelSize: 10
-                                    font.capitalization: theme.uppercaseLabels ? Font.AllUppercase : Font.MixedCase
-                                    color: paletteButton.down || paletteButton.hovered
-                                           ? theme.interactionForeground : paletteButton.paletteEntry.foreground
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                    elide: Text.ElideRight
-                                }
-                            }
-                        }
-
-                        onClicked: win.selectPalette(paletteEntry.id)
-                    }
-
-                    ScrollBar.vertical: ScrollBar {
-                        policy: ScrollBar.AsNeeded
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: theme.space4
-
-                    Label {
-                        text: qsTr("Cover art")
-                        font.family: theme.uiFontFamily
-                        font.pixelSize: 11
-                        font.capitalization: theme.uppercaseLabels ? Font.AllUppercase : Font.MixedCase
-                        color: theme.textMuted
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: theme.space8
-
-                        NeoButton {
-                            objectName: "coverArtFillButton"
-                            buttonVariant: "text"
-                            tabStyle: true
-                            text: qsTr("Fill (crop)")
-                            highlighted: theme.coverArtMode === "fill"
-                            Layout.fillWidth: true
-                            onClicked: win.saveCoverArtMode("fill")
-                        }
-
-                        NeoButton {
-                            objectName: "coverArtFitButton"
-                            buttonVariant: "text"
-                            tabStyle: true
-                            text: qsTr("Fit (show whole)")
-                            highlighted: theme.coverArtMode === "fit"
-                            Layout.fillWidth: true
-                            onClicked: win.saveCoverArtMode("fit")
-                        }
-                    }
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Could not save setting")
-                    font.family: theme.uiFontFamily
-                    font.pixelSize: 11
-                    color: neoPalette.danger
-                    visible: win.preferenceSaveError
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Could not save theme choice")
-                    font.family: theme.uiFontFamily
-                    font.pixelSize: 11
-                    color: neoPalette.danger
-                    visible: win.themeSaveError
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    text: backend.library.error
-                    font.family: theme.uiFontFamily
-                    font.pixelSize: 11
-                    color: neoPalette.danger
-                    visible: backend.library.error !== ""
-                }
-
-                CheckBox {
-                    id: showHiddenBooks
-                    objectName: "showHiddenBooks"
-                    Layout.fillWidth: true
-                    text: qsTr("Show hidden books in Library")
-                    checked: backend.library.showHidden
-                    font.family: theme.uiFontFamily
-                    font.pixelSize: 12
-                    font.capitalization: theme.uppercaseLabels ? Font.AllUppercase : Font.MixedCase
-                    onToggled: backend.library.showHidden = checked
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 96
-                    spacing: theme.space8
-
-                    Label {
-                        text: qsTr("Hidden books")
-                        font.family: theme.uiFontFamily
-                        font.pixelSize: 11
-                        font.capitalization: theme.uppercaseLabels ? Font.AllUppercase : Font.MixedCase
-                        color: theme.textMuted
-                    }
-
-                    ListView {
-                        id: hiddenBooksList
-                        objectName: "hiddenBooksList"
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-                        model: backend.library.hiddenBooks
-                        delegate: RowLayout {
-                            required property var modelData
-                            width: hiddenBooksList.width
-                            height: 40
-                            Label {
-                                Layout.fillWidth: true
-                                text: modelData.title
-                                font.family: theme.uiFontFamily
-                                font.pixelSize: 12
-                                color: theme.text
-                                elide: Text.ElideRight
-                            }
-                            NeoButton {
-                                text: qsTr("Restore")
-                                implicitHeight: 44
-                                font.pixelSize: 11
-                                buttonVariant: "text"
-                                onClicked: backend.library.restoreBook(modelData.folder)
-                            }
-                        }
-                    }
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    text: backend.library.hiddenBooks.length === 0 ? qsTr("No hidden books") : ""
-                    font.family: theme.uiFontFamily
-                    font.pixelSize: 11
-                    color: theme.textMuted
-                    visible: backend.library.hiddenBooks.length === 0
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Item { Layout.fillWidth: true }
-                    NeoButton {
-                        objectName: "themeCancelButton"
-                        text: qsTr("Cancel")
-                        implicitHeight: 44
-                        font.pixelSize: 12
-                        onClicked: win.cancelThemeChoice()
-                    }
-                    NeoButton {
-                        objectName: "themeApplyButton"
-                        text: qsTr("Apply")
-                        buttonVariant: "primary"
-                        implicitHeight: 44
-                        font.pixelSize: 12
-                        onClicked: win.applyThemeChoice()
-                    }
-                }
-            }
-        }
-
-        Rectangle {
-            objectName: "buttonGalleryPage"
-            anchors.fill: parent
-            anchors.margins: win.contentMargin
-            color: theme.surface
-            border.color: theme.border
-            border.width: theme.borderWidth
-            visible: win.buttonGalleryVisible
-            z: 400
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: theme.space16
-                spacing: theme.space8
-
-                RowLayout {
-                    Layout.fillWidth: true
-
-                    Label {
-                        text: qsTr("Button Gallery")
-                        font.family: theme.displayFontFamily
-                        font.pixelSize: 20
-                        font.bold: true
-                        color: theme.text
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    NeoButton {
-                        objectName: "buttonGalleryCloseButton"
-                        buttonVariant: "toolbar"
-                        iconType: "close"
-                        text: qsTr("Close")
-                        onClicked: win.buttonGalleryVisible = false
-                    }
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Variants and interaction states · Ctrl+Shift+F12 to toggle")
-                    font.family: theme.uiFontFamily
-                    font.pixelSize: 12
-                    color: theme.textMuted
-                    wrapMode: Text.WordWrap
-                }
-
-                GridView {
-                    objectName: "buttonGalleryGrid"
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    readonly property int columns: width < 600 ? 2 : width < 900 ? 3 : 5
-                    cellWidth: Math.floor(width / columns)
-                    cellHeight: 112
-                    model: win.buttonGalleryItems()
-
-                    delegate: Item {
-                        required property var modelData
-                        width: GridView.view.cellWidth
-                        height: GridView.view.cellHeight
-
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.margins: theme.space8
-                            spacing: theme.space4
-
-                            Label {
-                                Layout.fillWidth: true
-                                text: modelData.variant + " · " + modelData.state
-                                font.family: theme.monoFontFamily
-                                font.pixelSize: 10
-                                color: theme.textMuted
-                                elide: Text.ElideRight
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-
-                            NeoButton {
-                                Layout.alignment: Qt.AlignHCenter
-                                buttonVariant: modelData.variant
-                                iconType: modelData.icon
-                                text: modelData.variant === "toolbar" ? modelData.label : ""
-                                Accessible.name: modelData.label + " " + modelData.state
-                                demoState: modelData.state
-                                enabled: modelData.state !== "disabled"
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Help overlay
-        Rectangle {
-            anchors.centerIn: parent
-            width: 400
+            width: Math.min(parent.width - 32, 430)
             height: helpCol.implicitHeight + 40
-            color: neoPalette.surface
+            color: theme.surface
             radius: theme.largeRadius
-            border.color: neoPalette.ink
-            border.width: theme.borderWidth
-            visible: win.helpVisible
-            z: 200
-
             ColumnLayout {
                 id: helpCol
                 anchors.fill: parent
-                anchors.margins: 20
-                spacing: 6
-
+                anchors.margins: theme.spaceLG + theme.spaceXS
+                spacing: theme.spaceSM
                 Label {
-                    text: qsTr("Keyboard Shortcuts")
-                    font.pixelSize: 18
-                    font.bold: true
-                    color: neoPalette.ink
+                    text: qsTr("Keyboard shortcuts")
+                    font.pixelSize: theme.textTitle - 6
+                    font.weight: Font.DemiBold
+                    color: theme.foreground
                 }
-
-                Item { height: 8 }
-
                 Repeater {
                     model: [
-                        { key: "Space", desc: qsTr("Play / Pause") },
-                        { key: "←", desc: qsTr("Back 10 seconds") },
-                        { key: "→", desc: qsTr("Forward 30 seconds") },
-                        { key: "P", desc: qsTr("Previous chapter") },
-                        { key: "N", desc: qsTr("Next chapter") },
-                        { key: "[", desc: qsTr("Slow down") },
-                        { key: "]", desc: qsTr("Speed up") },
-                        { key: "B", desc: qsTr("Add bookmark") },
+                        { key: "Space", desc: qsTr("Play or pause") },
+                        { key: "← / →", desc: qsTr("Back 10 / forward 30 seconds") },
+                        { key: "P / N", desc: qsTr("Previous / next chapter") },
+                        { key: "[ / ]", desc: qsTr("Adjust playback speed") },
+                        { key: "B", desc: qsTr("Add a bookmark") },
                         { key: "S", desc: qsTr("Sleep timer") },
-                        { key: "C", desc: qsTr("Chapters") },
-                        { key: "M", desc: qsTr("Bookmarks") },
-                        { key: "T", desc: qsTr("Settings") },
+                        { key: "C / M", desc: qsTr("Chapters / bookmarks") },
+                        { key: "H", desc: qsTr("Toggle chapter sidebar") },
+                        { key: "T", desc: qsTr("Listening preferences") },
                         { key: "O", desc: qsTr("Open folder") },
-                        { key: "Esc", desc: qsTr("Back / Close") },
-                        { key: "?", desc: qsTr("Toggle this help") },
-                        { key: "Q", desc: qsTr("Quit") }
+                        { key: "Esc", desc: qsTr("Back or close") },
+                        { key: "?", desc: qsTr("Toggle this help") }
                     ]
-
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 12
-
+                        visible: modelData.key !== "H" || win.wideChapterSidebar
                         Label {
                             text: modelData.key
-                            font.pixelSize: 13
-                            font.bold: true
-                            color: neoPalette.ink
-                            Layout.preferredWidth: 60
-                            horizontalAlignment: Text.AlignRight
+                            font.pixelSize: theme.textCaption
+                            font.weight: Font.DemiBold
+                            color: theme.accent
+                            Layout.preferredWidth: 64
                         }
-
                         Label {
                             text: modelData.desc
-                            font.pixelSize: 13
-                            color: neoPalette.ink
+                            font.pixelSize: theme.textSmall
+                            color: theme.foreground
+                            Layout.fillWidth: true
                         }
                     }
                 }
-
-                Item { height: 8 }
-
-                NeoButton {
+                QuietButton {
                     objectName: "helpCloseButton"
-                    text: qsTr("Close")
-                    flat: true
-                    font.pixelSize: 12
-                    Material.roundedScale: theme.smallRadius
                     Layout.alignment: Qt.AlignRight
+                    text: qsTr("Close")
                     onClicked: win.helpVisible = false
                 }
             }
         }
+    }
 
-        // Dim overlay behind popups
-        Rectangle {
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: 16
+        width: Math.min(parent.width - 32, 500)
+        height: 48
+        color: theme.accent
+        radius: theme.smallRadius
+        visible: errorVisible && backend.error !== ""
+        z: 600
+        Label {
             anchors.fill: parent
-            color: theme.overlayColor
-            visible: win.helpVisible || win.bookmarkVisible || win.themePickerVisible
-            z: 50
-
-            MouseArea {
-                anchors.fill: parent
-                onClicked: {
-                    win.helpVisible = false
-                    audiobookControls.closePopovers()
-                    win.bookmarkVisible = false
-                    if (win.themePickerVisible)
-                        win.cancelThemeChoice()
-                }
-            }
-        }
-
-        Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.margins: 16
-            height: errorLabel.implicitHeight + 20
-            color: neoPalette.danger
-            radius: theme.largeRadius
-            visible: win.errorVisible
-            z: 300
-
-            Label {
-                id: errorLabel
-                anchors.fill: parent
-                anchors.margins: 10
-                text: backend.error
-                color: neoPalette.ink
-                wrapMode: Text.Wrap
-            }
-        }
-
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: theme.space16
-            width: Math.min(parent.width - theme.space32, 420)
-            height: 56
-            color: theme.surface
-            border.color: theme.border
-            border.width: theme.borderWidth
-            radius: theme.radius
-            visible: win.lastHiddenFolder !== ""
-            z: 310
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: theme.space8
-                spacing: theme.space8
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Removed %1 from Library").arg(win.lastHiddenTitle)
-                    color: theme.text
-                    font.family: theme.uiFontFamily
-                    font.pixelSize: 12
-                    elide: Text.ElideRight
-                }
-                NeoButton {
-                    text: qsTr("Undo")
-                    implicitHeight: 40
-                    font.pixelSize: 12
-                    onClicked: win.undoHideBook()
-                }
-            }
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            text: backend.error
+            color: theme.accentForeground
+            font.pixelSize: theme.textSmall
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
         }
     }
 }

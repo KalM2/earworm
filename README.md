@@ -1,6 +1,6 @@
 # Earworm
 
-A smart audiobook player for the Omarchy desktop — inspired by Smart AudioBook Player on Android.
+A calm audiobook player for the Omarchy desktop, made for settling into a story.
 
 ## Features
 
@@ -13,8 +13,9 @@ A smart audiobook player for the Omarchy desktop — inspired by Smart AudioBook
 - **Sleep timer** — pause playback after 5–60 minutes
 - **Bookmarks** — save optional notes, jump back to positions, and undo accidental deletion
 - **Cover art** — detects cover images in book folders
-- **Appearance** — six curated themes, with cover-art fit/crop and chapter-time display preferences
-- **Responsive player** — shared accessible controls, narrow-window layouts, and a hidden button-state gallery
+- **Listening preferences** — Light, Dark, or System appearance; readable accent presets; optional Omarchy accent following; cover-art framing and chapter-time display
+- **One cohesive interface** — coordinated light and dark palettes, generous spacing, accessible controls, and bundled outline icons
+- **Responsive player** — collapsible chapter sidebar on wide windows, compact chapter navigation on narrow windows, and accessible playback controls
 - **Metadata extraction** — reads title and author from audio file tags
 - **Keyboard-first** — every action has a shortcut
 
@@ -33,6 +34,8 @@ A smart audiobook player for the Omarchy desktop — inspired by Smart AudioBook
 | `S` | Sleep timer |
 | `C` | Chapters view |
 | `M` | Bookmarks view |
+| `H` | Toggle the chapter sidebar in the player |
+| `T` | Listening preferences |
 | `O` | Open folder |
 | `Esc` | Back / Close |
 | `?` | Show shortcuts |
