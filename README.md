@@ -17,7 +17,7 @@ A calm audiobook player for the Omarchy desktop, made for settling into a story.
 - **One cohesive interface** — coordinated light and dark palettes, generous spacing, accessible controls, and bundled outline icons
 - **Responsive player** — collapsible chapter sidebar on wide windows, compact chapter navigation on narrow windows, and accessible playback controls
 - **Metadata extraction** — reads title and author from audio file tags
-- **Keyboard-first** — every action has a shortcut
+- **Keyboard-first** — playback, navigation, and common library actions have shortcuts
 
 ## Keyboard Shortcuts
 
@@ -51,13 +51,31 @@ The interface bundles Inter for body text and Syne for display text. Both are
 licensed under the SIL Open Font License 1.1; their license texts are in
 `src/fonts/`.
 
-## Building
+## Appearance and platforms
+
+Appearance settings are saved between launches. Choose Light, Dark, or System;
+System follows the operating system's color-scheme preference. Accent presets
+are available on every platform. Following the active Omarchy accent is an
+optional Linux-only setting.
+
+Linux uses the xdg-desktop-portal folder picker over D-Bus. Other platforms use
+the native Qt folder picker. Linux is the tested platform; Windows and macOS
+builds have not yet been verified, and their Qt Multimedia backends and codec
+support may require platform-specific setup.
+
+## Building and installing
+
+On Linux, build with:
 
 ```
 bin/build
 ```
 
-## Installing
+For Windows or macOS, open `earworm.pro` in Qt Creator with a Qt 6 desktop kit.
+The project requires Qt Quick, Qt Quick Controls, Qt Multimedia, Qt SVG, and Qt
+Widgets; Linux additionally uses Qt D-Bus.
+
+`bin/install` builds and installs the Arch package and is intended for Omarchy:
 
 ```
 bin/install
