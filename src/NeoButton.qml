@@ -70,7 +70,6 @@ Button {
                         ? control.iconSize : buttonLabel.implicitHeight
 
         PlayerControlIcon {
-            objectName: "buttonIcon"
             anchors.centerIn: parent
             iconType: control.iconType
             iconColor: control.Material.foreground
@@ -87,6 +86,7 @@ Button {
             visible: control.resolvedVariant === "toolbar"
 
             PlayerControlIcon {
+                objectName: "actionButtonIcon"
                 iconType: control.iconType
                 iconColor: control.Material.foreground
                 iconSize: 20

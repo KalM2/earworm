@@ -179,6 +179,12 @@ void Book::addBookmark(const QString &label) {
     bm.label = label;
     bm.createdAt = QDateTime::currentMSecsSinceEpoch();
     m_bookmarks.append(bm);
+    std::stable_sort(m_bookmarks.begin(), m_bookmarks.end(),
+                     [](const Bookmark &left, const Bookmark &right) {
+        if (left.chapterIndex != right.chapterIndex)
+            return left.chapterIndex < right.chapterIndex;
+        return left.positionMs < right.positionMs;
+    });
     emit bookmarksChanged();
 }
 

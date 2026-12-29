@@ -84,7 +84,6 @@ ApplicationWindow {
     property string lastHiddenFolder: ""
     property string lastHiddenTitle: ""
     property int pendingBookmarkIndex: -1
-    property string pendingBookmarkLabel: ""
     property var pendingBookmarkBook: null
 
     function openThemePicker() {
@@ -124,7 +123,7 @@ ApplicationWindow {
         preferenceSaveError = !theme.setChapterTimeMode(mode)
     }
 
-    function requestBookmarkRemoval(index, label) {
+    function requestBookmarkRemoval(index) {
         if (pendingBookmarkIndex >= 0) {
             const previousIndex = pendingBookmarkIndex
             if (pendingBookmarkBook)
@@ -134,14 +133,12 @@ ApplicationWindow {
         }
         pendingBookmarkBook = backend.currentBook
         pendingBookmarkIndex = index
-        pendingBookmarkLabel = label
         bookmarkDeleteTimer.restart()
     }
 
     function undoBookmarkRemoval() {
         bookmarkDeleteTimer.stop()
         pendingBookmarkIndex = -1
-        pendingBookmarkLabel = ""
         pendingBookmarkBook = null
     }
 
@@ -149,7 +146,6 @@ ApplicationWindow {
         const book = pendingBookmarkBook
         const index = pendingBookmarkIndex
         pendingBookmarkIndex = -1
-        pendingBookmarkLabel = ""
         pendingBookmarkBook = null
         if (book && index >= 0)
             book.removeBookmark(index)
@@ -178,6 +174,22 @@ ApplicationWindow {
         return Math.abs(hash) % 2 === 1 ? theme.accentForeground : theme.text
     }
 
+    function buttonGalleryItems() {
+        const variants = [
+            { variant: "primary", label: qsTr("Play / Pause"), icon: "play" },
+            { variant: "square", label: qsTr("Skip"), icon: "forward30" },
+            { variant: "toolbar", label: qsTr("Library"), icon: "library" }
+        ]
+        const states = ["normal", "hover", "pressed", "focus", "disabled"]
+        const result = []
+        for (const variant of variants) {
+            for (const state of states)
+                result.push({ variant: variant.variant, label: variant.label,
+                              icon: variant.icon, state: state })
+        }
+        return result
+    }
+
     function hideLibraryBook(folder, title) {
         if (!backend.library.hideBook(folder))
             return
@@ -199,9 +211,7 @@ ApplicationWindow {
 
         helpVisible = false
         audiobookControls.closePopovers()
-        bookmarkNameField.text = qsTr("Chapter %1 at %2")
-                .arg(backend.player.currentChapter + 1)
-                .arg(backend.formatDuration(backend.player.position))
+        bookmarkNameField.text = ""
         bookmarkVisible = true
         Qt.callLater(function() {
             bookmarkNameField.forceActiveFocus()
@@ -211,7 +221,7 @@ ApplicationWindow {
 
     function saveBookmark() {
         const label = bookmarkNameField.text.trim()
-        backend.addBookmark(label === "" ? qsTr("Bookmark") : label)
+        backend.addBookmark(label)
         bookmarkVisible = false
     }
 
@@ -249,6 +259,7 @@ ApplicationWindow {
 
     Timer {
         id: bookmarkDeleteTimer
+        objectName: "bookmarkDeleteTimer"
         interval: 6000
         onTriggered: win.commitBookmarkRemoval()
     }
@@ -278,6 +289,7 @@ ApplicationWindow {
     Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: {
         if (win.themePickerVisible) win.cancelThemeChoice()
         else if (win.bookmarkVisible) win.bookmarkVisible = false
+        else if (win.buttonGalleryVisible) win.buttonGalleryVisible = false
         else if (win.helpVisible) win.helpVisible = false
         else if (audiobookControls.sleepTimerOpen || audiobookControls.speedPopoverOpen) audiobookControls.closePopovers()
         else if (backend.view !== "library") backend.backToLibrary()
@@ -302,6 +314,7 @@ ApplicationWindow {
         // Library view
         ColumnLayout {
             id: libraryView
+            objectName: "libraryView"
             anchors.fill: parent
             anchors.margins: win.contentMargin
             spacing: theme.space16
@@ -383,35 +396,39 @@ ApplicationWindow {
             RowLayout {
                 objectName: "libraryFilters"
                 Layout.fillWidth: true
-                spacing: theme.space8
                 visible: backend.library.totalBookCount > 0
 
-                Repeater {
-                    model: [
-                        { label: qsTr("All"), value: "all" },
-                        { label: qsTr("New"), value: "new" },
-                        { label: qsTr("Started"), value: "started" },
-                        { label: qsTr("Finished"), value: "finished" }
-                    ]
+                Flow {
+                    objectName: "libraryFilterTabs"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: theme.space8
 
-                    delegate: NeoButton {
-                        id: filterButton
-                        objectName: "libraryFilter_" + modelData.value
-                        required property var modelData
-                        buttonVariant: "text"
-                        tabStyle: true
-                        tertiary: true
-                        textObjectName: "libraryFilterLabel_" + modelData.value
-                        text: modelData.label + " " + backend.library.countForFilter(modelData.value)
-                        implicitHeight: 44
-                        highlighted: backend.library.filter === modelData.value
-                        Accessible.name: modelData.label + " "
-                                          + backend.library.countForFilter(modelData.value)
-                        onClicked: backend.library.setFilter(modelData.value)
+                    Repeater {
+                        model: [
+                            { label: qsTr("All"), value: "all" },
+                            { label: qsTr("New"), value: "new" },
+                            { label: qsTr("Started"), value: "started" },
+                            { label: qsTr("Finished"), value: "finished" }
+                        ]
+
+                        delegate: NeoButton {
+                            id: filterButton
+                            objectName: "libraryFilter_" + modelData.value
+                            required property var modelData
+                            buttonVariant: "text"
+                            tabStyle: true
+                            tertiary: true
+                            textObjectName: "libraryFilterLabel_" + modelData.value
+                            text: modelData.label + " " + backend.library.countForFilter(modelData.value)
+                            implicitHeight: 44
+                            highlighted: backend.library.filter === modelData.value
+                            Accessible.name: modelData.label + " "
+                                              + backend.library.countForFilter(modelData.value)
+                            onClicked: backend.library.setFilter(modelData.value)
+                        }
                     }
                 }
-
-                Item { Layout.fillWidth: true }
 
                 ThemedComboBox {
                     id: librarySort
@@ -425,6 +442,7 @@ ApplicationWindow {
                     font.pixelSize: 12
                     font.capitalization: theme.uppercaseLabels ? Font.AllUppercase : Font.MixedCase
                     visible: !win.narrowLayout
+                    Layout.alignment: Qt.AlignRight
                     onActivated: backend.library.sortOrder = ["recently-played", "title", "author", "length"][currentIndex]
                 }
             }
@@ -1382,7 +1400,7 @@ ApplicationWindow {
                     id: bookmarkRow
                     width: ListView.view.width
                     visible: index !== win.pendingBookmarkIndex
-                    height: visible ? 76 : 0
+                    height: visible ? 84 : 0
                     required property int index
                     required property string label
                     required property int chapter
@@ -1410,44 +1428,42 @@ ApplicationWindow {
                             spacing: theme.space4
 
                             Label {
-                                text: bookmarkRow.label || qsTr("Bookmark")
-                                font.family: theme.uiFontFamily
-                                font.pixelSize: 13
+                                text: backend.currentBook
+                                      ? qsTr("%1 · %2")
+                                        .arg(backend.currentBook.usesPartNumbering
+                                             ? qsTr("Part %1").arg(bookmarkRow.chapter + 1)
+                                             : qsTr("Chapter %1").arg(bookmarkRow.chapter + 1))
+                                        .arg(backend.formatDuration(bookmarkRow.position))
+                                      : backend.formatDuration(bookmarkRow.position)
+                                font.family: theme.monoFontFamily
+                                font.pixelSize: 11
+                                font.bold: true
                                 color: theme.text
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
                                 verticalAlignment: Text.AlignVCenter
                             }
 
-                            RowLayout {
+                            Label {
+                                text: bookmarkRow.label
+                                visible: bookmarkRow.label.trim() !== ""
+                                font.family: theme.uiFontFamily
+                                font.pixelSize: 12
+                                color: theme.text
                                 Layout.fillWidth: true
-                                spacing: theme.space8
+                                elide: Text.ElideRight
+                                verticalAlignment: Text.AlignVCenter
+                            }
 
-                                Label {
-                                    text: backend.currentBook
-                                          ? qsTr("%1 %2 · %3")
-                                            .arg(backend.currentBook.usesPartNumbering
-                                                 ? qsTr("Part") : qsTr("Chapter"))
-                                            .arg(bookmarkRow.chapter + 1)
-                                            .arg(backend.formatDuration(bookmarkRow.position))
-                                          : ""
-                                    font.family: theme.monoFontFamily
-                                    font.pixelSize: 11
-                                    color: theme.textMuted
-                                    elide: Text.ElideRight
-                                    Layout.fillWidth: true
-                                }
-
-                                Label {
-                                    objectName: "bookmarkDateLabel"
-                                    text: bookmarkRow.createdAt > 0
-                                          ? new Date(bookmarkRow.createdAt).toLocaleDateString(Qt.locale())
-                                          : ""
-                                    font.family: theme.monoFontFamily
-                                    font.pixelSize: 10
-                                    color: theme.textMuted
-                                    verticalAlignment: Text.AlignVCenter
-                                }
+                            Label {
+                                objectName: "bookmarkDateLabel"
+                                text: bookmarkRow.createdAt > 0
+                                      ? new Date(bookmarkRow.createdAt).toLocaleDateString(Qt.locale())
+                                      : ""
+                                font.family: theme.monoFontFamily
+                                font.pixelSize: 10
+                                color: theme.textMuted
+                                verticalAlignment: Text.AlignVCenter
                             }
                         }
 
@@ -1456,7 +1472,7 @@ ApplicationWindow {
                             buttonVariant: "square"
                             iconType: "close"
                             Accessible.name: qsTr("Remove bookmark")
-                            onClicked: win.requestBookmarkRemoval(bookmarkRow.index, bookmarkRow.label)
+                            onClicked: win.requestBookmarkRemoval(bookmarkRow.index)
                         }
                     }
 
@@ -1559,7 +1575,7 @@ ApplicationWindow {
                     objectName: "bookmarkNameField"
                     Layout.fillWidth: true
                     maximumLength: 100
-                    placeholderText: qsTr("Bookmark name")
+                    placeholderText: qsTr("Optional note")
                     selectByMouse: true
                     font.pixelSize: 14
                     color: neoPalette.ink
@@ -1939,6 +1955,99 @@ ApplicationWindow {
                         implicitHeight: 44
                         font.pixelSize: 12
                         onClicked: win.applyThemeChoice()
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            objectName: "buttonGalleryPage"
+            anchors.fill: parent
+            anchors.margins: win.contentMargin
+            color: theme.surface
+            border.color: theme.border
+            border.width: theme.borderWidth
+            visible: win.buttonGalleryVisible
+            z: 400
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: theme.space16
+                spacing: theme.space8
+
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    Label {
+                        text: qsTr("Button Gallery")
+                        font.family: theme.displayFontFamily
+                        font.pixelSize: 20
+                        font.bold: true
+                        color: theme.text
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    NeoButton {
+                        objectName: "buttonGalleryCloseButton"
+                        buttonVariant: "toolbar"
+                        iconType: "close"
+                        text: qsTr("Close")
+                        onClicked: win.buttonGalleryVisible = false
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Variants and interaction states · Ctrl+Shift+F12 to toggle")
+                    font.family: theme.uiFontFamily
+                    font.pixelSize: 12
+                    color: theme.textMuted
+                    wrapMode: Text.WordWrap
+                }
+
+                GridView {
+                    objectName: "buttonGalleryGrid"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    readonly property int columns: width < 600 ? 2 : width < 900 ? 3 : 5
+                    cellWidth: Math.floor(width / columns)
+                    cellHeight: 112
+                    model: win.buttonGalleryItems()
+
+                    delegate: Item {
+                        required property var modelData
+                        width: GridView.view.cellWidth
+                        height: GridView.view.cellHeight
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: theme.space8
+                            spacing: theme.space4
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.variant + " · " + modelData.state
+                                font.family: theme.monoFontFamily
+                                font.pixelSize: 10
+                                color: theme.textMuted
+                                elide: Text.ElideRight
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+
+                            NeoButton {
+                                Layout.alignment: Qt.AlignHCenter
+                                buttonVariant: modelData.variant
+                                iconType: modelData.icon
+                                text: modelData.variant === "toolbar" ? modelData.label : ""
+                                Accessible.name: modelData.label + " " + modelData.state
+                                demoState: modelData.state
+                                enabled: modelData.state !== "disabled"
+                            }
+                        }
                     }
                 }
             }

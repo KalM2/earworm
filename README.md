@@ -8,10 +8,13 @@ A smart audiobook player for the Omarchy desktop — inspired by Smart AudioBook
 - **Per-book progress** — remembers where you left off in every book
 - **Book categories** — New, Started, Finished
 - **Variable playback speed** — 0.25x to 4.0x, adjust with `[` and `]`
+- **Time remaining** — chapter and whole-book time remaining is adjusted for playback speed
 - **Chapter navigation** — auto-detects chapters from files, auto-advances
 - **Sleep timer** — pause playback after 5–60 minutes
-- **Bookmarks** — mark and label interesting moments
+- **Bookmarks** — save optional notes, jump back to positions, and undo accidental deletion
 - **Cover art** — detects cover images in book folders
+- **Appearance** — six curated themes, with cover-art fit/crop and chapter-time display preferences
+- **Responsive player** — shared accessible controls, narrow-window layouts, and a hidden button-state gallery
 - **Metadata extraction** — reads title and author from audio file tags
 - **Keyboard-first** — every action has a shortcut
 

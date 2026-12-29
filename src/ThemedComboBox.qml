@@ -36,17 +36,19 @@ ComboBox {
     }
 
     delegate: NeoButton {
-        objectName: "sortOptionDelegate"
+        objectName: "sortOptionDelegate_" + index
         required property int index
         required property var modelData
         width: control.width
         text: modelData
         highlighted: control.highlightedIndex === index
         buttonVariant: "text"
+        textObjectName: "sortOptionText"
         font: control.font
         Accessible.name: String(modelData)
         onClicked: {
             control.currentIndex = index
+            control.activated(index)
             control.popup.close()
         }
     }
